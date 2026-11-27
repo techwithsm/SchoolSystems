@@ -25,6 +25,8 @@ export const metadata: Metadata = {
   description:
     "Search 40,000+ schools, colleges and universities: addresses, contacts, maps, and how education works in each country. Free, no sign-up.",
   openGraph: { siteName: SITE_NAME, type: "website" },
+  // Google Search Console ownership (public value, appears in every page's <head>).
+  verification: { google: "AqAAoqCE4SfrXrExPmqeT2zuFm3rG5nkwK2bN3TlMtc" },
 };
 
 const NAV = [
