@@ -1,4 +1,5 @@
-import { cleanPhoneNumber, standardizeInstitution } from '../cleanse';
+import { standardizeInstitution } from '../cleanse';
+import { extractContacts, findContactPage, type Contacts } from '../contact-extract';
 import { candidateDomains, isSoftError, mentionsInstitution } from '../website-verify';
 import type { Row, SyncContext, SyncSource } from '../types';
 import { mapLimit } from './common';
@@ -169,16 +170,35 @@ function robotsAllowsHomepage(origin: string): Promise<boolean> {
   return p;
 }
 
-/** First tel: link on the page that is a valid number for the country. */
-function phoneFromHtml(html: string, countryIso2: string): string | null {
-  for (const m of html.matchAll(/href\s*=\s*["']\s*tel:([^"'<>]{5,40})["']/gi)) {
-    const phone = cleanPhoneNumber(decodeURIComponent(m[1]).trim(), countryIso2);
-    if (phone) return phone;
+/**
+ * Phone and email from the institution's homepage, then its contact page for
+ * whatever is still missing. Respects robots.txt for both pages.
+ */
+async function contactsFromSite(homeHtml: string, homeUrl: string, countryIso2: string): Promise<Contacts> {
+  const contacts = extractContacts(homeHtml, homeUrl, countryIso2);
+  if (contacts.phone && contacts.email) return contacts;
+  const contactUrl = findContactPage(homeHtml, homeUrl);
+  if (!contactUrl) return contacts;
+  try {
+    const page = await tryUrl(contactUrl);
+    if (page.status !== 'ok' || !page.html || isSoftError(page.html)) return contacts;
+    const more = extractContacts(page.html, page.workingUrl ?? contactUrl, countryIso2);
+    return { phone: contacts.phone ?? more.phone, email: contacts.email ?? more.email };
+  } catch {
+    return contacts;
   }
-  return null;
 }
 
-type CheckRow = { id: string; name: string; website: string | null; phone: string | null; country_iso2: string };
+type CheckRow = {
+  id: string;
+  name: string;
+  website: string | null;
+  phone: string | null;
+  phone_source: string | null;
+  email: string | null;
+  email_source: string | null;
+  country_iso2: string;
+};
 
 type Verdict = {
   status: 'ok' | 'restricted' | 'broken' | 'mismatch' | null;
@@ -218,9 +238,9 @@ export async function discoverWebsite(row: CheckRow): Promise<Verdict | null> {
 
 export const websiteCheckSource: SyncSource = {
   key: 'dq_websites',
-  label: 'Data quality: check websites & find phone numbers',
+  label: 'Data quality: check websites & find phone numbers and emails',
   description:
-    'For up to 4 minutes per run (unchecked first, then older than 30 days): checks each website loads AND is really the institution (not an error, parking or unrelated page). If it is missing, broken or someone else\x27s, tries the institution\x27s acronym on official academic domains (e.g. acpce.ac.in) and keeps it only if the page names the institution. Reads a phone number from the homepage where missing (robots.txt respected).',
+    'For up to 4 minutes per run (unchecked first, then older than 30 days): checks each website loads AND is really the institution (not an error, parking or unrelated page). If it is missing, broken or someone else\x27s, tries the institution\x27s acronym on official academic domains (e.g. acpce.ac.in) and keeps it only if the page names the institution. Reads phone numbers and institutional emails from the homepage and contact page where missing (robots.txt respected).',
 
   async run(ctx: SyncContext) {
     const started = Date.now();
@@ -231,13 +251,13 @@ export const websiteCheckSource: SyncSource = {
       return;
     }
     const staleBefore = new Date(Date.now() - RECHECK_DAYS * 86_400_000).toISOString();
-    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0 };
+    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0, emails: 0 };
 
     while (Date.now() - started < budget) {
       const { data, error } = await ctx.db
         .schema('edu')
         .from('schools')
-        .select('id, name, website, phone, country_iso2')
+        .select('id, name, website, phone, phone_source, email, email_source, country_iso2')
         .or(`website_checked_at.is.null,website_checked_at.lt.${staleBefore}`)
         .order('website_checked_at', { ascending: true, nullsFirst: true })
         .order('id')
@@ -270,13 +290,22 @@ export const websiteCheckSource: SyncSource = {
           website_checked_url: v.url,
           website_found_by: v.foundBy,
         };
-        if (!row.phone && v.status === 'ok' && v.html && v.url) {
+        // Contact details: fill (or refresh, if they came from the website
+        // before) what the imported datasets do not provide.
+        const wantPhone = !row.phone || row.phone_source === 'website';
+        const wantEmail = !row.email || row.email_source === 'website';
+        if ((wantPhone || wantEmail) && v.status === 'ok' && v.html && v.url) {
           if (await robotsAllowsHomepage(new URL(v.url).origin)) {
-            const phone = phoneFromHtml(v.html, row.country_iso2);
-            if (phone) {
-              patch.phone = phone;
+            const found = await contactsFromSite(v.html, v.url, row.country_iso2);
+            if (wantPhone && found.phone && found.phone !== row.phone) {
+              patch.phone = found.phone;
               patch.phone_source = 'website';
               tally.phones++;
+            }
+            if (wantEmail && found.email && found.email !== row.email) {
+              patch.email = found.email;
+              patch.email_source = 'website';
+              tally.emails++;
             }
           }
         }
@@ -299,7 +328,7 @@ export const websiteCheckSource: SyncSource = {
     ctx.warn(
       `Checked ${tally.checked} institutions in ${Math.round((Date.now() - started) / 1000)}s: ${tally.ok} working website (${tally.discovered} newly found on an official domain), ` +
         `${tally.restricted} reachable but blocking robots (shown), ${tally.broken} broken and ${tally.mismatch} not the institution\x27s site (hidden), ` +
-        `${tally.none} without any website. ${tally.phones} phone numbers found on homepages.`,
+        `${tally.none} without any website. ${tally.phones} phone numbers and ${tally.emails} emails found on institution websites.`,
     );
     if (remaining) ctx.warn(`${remaining.toLocaleString('en')} institutions still to check: run this source again.`);
   },
