@@ -1,0 +1,72 @@
+# Runs the data sync and the website check on GitHub's servers (not on your PC).
+#
+#   * Every night: website check (verify/find websites, read phones and emails).
+#     It stops early once nothing is due, so after the first full pass a run
+#     only re-checks what is older than 30 days.
+#   * On demand: GitHub > Actions > "Data sync" > Run workflow, where you can
+#     pick the sources (same keys as the admin page / npm run sync).
+#
+# Needs three repository secrets (Settings > Secrets and variables > Actions):
+#   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+
+name: Data sync
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 20:30 UTC = 02:00 IST, every day
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: 'Source keys, space separated (e.g. "dq_websites", "dq_standardize", "us_ipeds mx_sep")'
+        required: true
+        default: 'dq_websites'
+      hours:
+        description: 'Maximum hours for the website check (up to 5.5)'
+        required: true
+        default: '5.5'
+
+# Never two syncs at the same time; a new run waits for the current one.
+concurrency:
+  group: data-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355 # GitHub's limit is 360 per job
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run sync
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SOURCES: ${{ github.event.inputs.sources || 'dq_websites' }}
+          HOURS: ${{ github.event.inputs.hours || '5.5' }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error::Repository secrets are missing. Add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          # Hours -> seconds (max 5.5 h so the job finishes within GitHub's 6 h limit).
+          export WEBSITE_CHECK_SECONDS=$(awk -v h="$HOURS" 'BEGIN { if (h > 5.5) h = 5.5; if (h <= 0) h = 0.1; printf "%d", h * 3600 }')
+          echo "Sources: $SOURCES | website check up to ${WEBSITE_CHECK_SECONDS}s"
+          # Only letters, digits, underscores and spaces are passed on.
+          SAFE_SOURCES=$(echo "$SOURCES" | tr -cd 'a-z0-9_ ')
+          npm run sync:ci -- --apply $SAFE_SOURCES

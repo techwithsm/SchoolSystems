@@ -41,6 +41,14 @@ Every sync that loads institutions is followed by **Data quality: check websites
 
 Public profiles show a website only after it has passed the check.
 
+### Running in the cloud (GitHub Actions)
+
+Long runs (the full website check takes hours) run on GitHub, not on your PC. The workflow is `.github/workflows/data-sync.yml`.
+
+- **Every night** (02:00 IST) it runs the website check. It stops early once nothing is due.
+- **On demand:** go to GitHub, then **Actions**, then **Data sync**, then **Run workflow**. Choose the sources (for example `dq_websites` or `us_ipeds mx_sep`) and the maximum hours.
+- **One-time setup:** go to GitHub, then **Settings**, then **Secrets and variables**, then **Actions**, then **New repository secret**. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+
 ## Code map
 
 ```
