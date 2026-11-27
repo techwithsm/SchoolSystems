@@ -3,6 +3,38 @@
  * Kept free of heavy dependencies so client components can import them.
  */
 
+/** 'Tatyasaheb Kore Institute (TKIET)' -> 'tatyasaheb-kore-institute-tkiet' (for readable URLs). */
+export function slugify(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/g, '');
+}
+
+/** Readable, shareable address of an institution's page. */
+export function institutionHref(id: string, name?: string | null): string {
+  const slug = name ? slugify(name) : '';
+  return slug ? `/institutions/${id}/${slug}` : `/institutions/${id}`;
+}
+
+/** Initials for an avatar: 'Tatyasaheb Kore Institute' -> 'TK'. */
+export function initials(name: string): string {
+  const skip = new Set(['of', 'and', 'the', 'for', 'de', 'del', 'la', 'y']);
+  return (
+    name
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w && !skip.has(w.toLowerCase()))
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join('') || '?'
+  );
+}
+
 /** Words kept lower-case inside a title (English and Spanish/Portuguese/French). */
 const SMALL_WORDS = new Set([
   'a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'via', 'with',

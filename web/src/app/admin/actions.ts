@@ -4,6 +4,7 @@ import { refresh, updateTag } from 'next/cache';
 import { DIRECTORY_CACHE_TAG } from '@/lib/directory';
 import { redirect } from 'next/navigation';
 import { requireAdmin } from '@/lib/auth';
+import { createServiceClient } from '@/lib/supabase/admin';
 import { createUserClient } from '@/lib/supabase/server';
 import { SYNC_SOURCES } from '@/lib/sync/registry';
 import { runSync } from '@/lib/sync/runner';
@@ -42,6 +43,17 @@ export async function runSyncAction(_prev: SyncActionState, formData: FormData):
     console.error('[sync] unexpected error', err);
     return { summary: null, error: 'Sync failed unexpectedly. Check the server logs.' };
   }
+}
+
+/** Marks a visitor's correction as applied or rejected (admins only). */
+export async function resolveCorrectionAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const id = String(formData.get('id') ?? '');
+  const status = String(formData.get('status') ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !['applied', 'rejected'].includes(status)) return;
+  const db = createServiceClient();
+  await db.schema('edu').from('corrections').update({ status, resolved_at: new Date().toISOString() }).eq('id', id);
+  refresh();
 }
 
 export async function signOutAction(): Promise<void> {

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getAdminCheck } from '@/lib/auth';
 import { createUserClient } from '@/lib/supabase/server';
 import { listSourceInfo } from '@/lib/sync/registry';
-import { signOutAction } from './actions';
+import { resolveCorrectionAction, signOutAction } from './actions';
 import { StatusBadge, SyncPanel } from './sync-panel';
 
 // Server Actions on this page (the sync) may run for up to 5 minutes.
@@ -61,8 +61,72 @@ async function AdminArea() {
         <SignOut />
       </div>
       <SyncPanel sources={listSourceInfo()} />
+      <Corrections />
       <RecentRuns />
     </div>
+  );
+}
+
+/** Suggestions sent by visitors ("Suggest a correction" on profiles). */
+async function Corrections() {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .schema('edu')
+    .from('corrections')
+    .select('id, institution_id, field, suggestion, contact_email, created_at, schools(name)')
+    .eq('status', 'new')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) {
+    // Table not created yet (migration 12) or not readable: keep the page usable.
+    return null;
+  }
+  const items = (data ?? []) as unknown as {
+    id: string;
+    institution_id: string;
+    field: string;
+    suggestion: string;
+    contact_email: string | null;
+    created_at: string;
+    schools: { name: string } | null;
+  }[];
+  return (
+    <section>
+      <h2 className="mb-2 text-lg font-semibold">
+        Suggested corrections <span className="text-sm font-normal text-zinc-500">({items.length} new)</span>
+      </h2>
+      {items.length === 0 ? (
+        <p className="text-zinc-500">No new suggestions.</p>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((c) => (
+            <li key={c.id} className="rounded-lg border border-zinc-200 bg-white p-3 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <Link href={`/institutions/${c.institution_id}`} className="font-medium text-teal-700 underline" target="_blank">
+                  {c.schools?.name ?? c.institution_id}
+                </Link>
+                <span className="text-xs text-zinc-500">
+                  {c.field} · {new Date(c.created_at).toISOString().slice(0, 16).replace('T', ' ')}
+                  {c.contact_email && ` · ${c.contact_email}`}
+                </span>
+              </div>
+              <p className="mt-1 whitespace-pre-wrap text-zinc-800">{c.suggestion}</p>
+              <div className="mt-2 flex gap-2">
+                {(['applied', 'rejected'] as const).map((s) => (
+                  <form key={s} action={resolveCorrectionAction}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <input type="hidden" name="status" value={s} />
+                    <button type="submit" className="rounded-md border border-zinc-300 px-2 py-0.5 text-xs hover:bg-zinc-50">
+                      {s === 'applied' ? '✓ Mark applied' : '✕ Reject'}
+                    </button>
+                  </form>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

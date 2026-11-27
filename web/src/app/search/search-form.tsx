@@ -2,7 +2,7 @@
 
 import Form from 'next/form';
 import Link from 'next/link';
-import type { ChangeEvent } from 'react';
+import { useEffect, useRef, type ChangeEvent } from 'react';
 import type { Filters, Option } from '@/lib/directory';
 
 interface Props {
@@ -21,12 +21,31 @@ const fieldClass =
 const labelClass = 'block text-xs font-semibold uppercase tracking-wide text-sky-700';
 
 /**
- * Filter sidebar. A plain GET form (works without JavaScript); with JavaScript,
- * dropdowns apply immediately and next/form navigates without a full reload.
- * Submitting clears the selected institution (sel is not a form field).
+ * Filter sidebar. A plain GET form (works without JavaScript); with
+ * JavaScript, dropdowns apply immediately and typing searches after a short
+ * pause (instant results). Sort, view and "near me" are kept as hidden fields.
  */
 export function SearchForm({ filters, countries, states, types, management }: Props) {
-  const submit = (e: ChangeEvent<HTMLSelectElement>) => e.currentTarget.form?.requestSubmit();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const qRef = useRef<HTMLInputElement>(null);
+  const placeRef = useRef<HTMLInputElement>(null);
+
+  // The form is not re-created on every search (typing would lose focus), so
+  // text boxes follow the URL (e.g. "Clear all", Back) only while not in use.
+  useEffect(() => {
+    for (const [ref, v] of [
+      [qRef, filters.q],
+      [placeRef, filters.place],
+    ] as const) {
+      if (ref.current && document.activeElement !== ref.current) ref.current.value = v;
+    }
+  }, [filters.q, filters.place]);
+  const submit = (e: ChangeEvent<HTMLSelectElement | HTMLInputElement>) => e.currentTarget.form?.requestSubmit();
+  const submitSoon = (e: ChangeEvent<HTMLInputElement>) => {
+    const form = e.currentTarget.form;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => form?.requestSubmit(), 450);
+  };
 
   // A new country invalidates the chosen state.
   const changeCountry = (e: ChangeEvent<HTMLSelectElement>) => {
@@ -36,20 +55,26 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
   };
 
   return (
-    <Form action="/" className="space-y-4 rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">
+    <Form action="/search" className="space-y-4 rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold text-sky-950">Filters</h2>
-        <Link href="/" className="text-xs font-medium text-teal-700 hover:underline">
+        <Link href="/search" className="text-xs font-medium text-teal-700 hover:underline">
           Clear all
         </Link>
       </div>
 
+      {filters.near && <input type="hidden" name="near" value={`${filters.near.lat},${filters.near.lng}`} />}
+      {filters.sort !== (filters.near ? 'nearest' : filters.q ? 'relevance' : 'name') && <input type="hidden" name="sort" value={filters.sort} />}
+      {filters.view === 'map' && <input type="hidden" name="view" value="map" />}
+
       <label className="block">
         <span className={labelClass}>Name</span>
         <input
+          ref={qRef}
           name="q"
           type="search"
           defaultValue={filters.q}
+          onChange={submitSoon}
           placeholder="School, college or university"
           maxLength={100}
           className={fieldClass}
@@ -88,7 +113,7 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
 
       <label className="block">
         <span className={labelClass}>City or district</span>
-        <input name="place" type="search" defaultValue={filters.place} placeholder="e.g. Pune, Toronto" maxLength={100} className={fieldClass} />
+        <input ref={placeRef} name="place" type="search" defaultValue={filters.place} onChange={submitSoon} placeholder="e.g. Pune, Toronto" maxLength={100} className={fieldClass} />
       </label>
 
       <fieldset>
