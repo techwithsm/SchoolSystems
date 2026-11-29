@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { Bookmark, BookmarkCheck } from 'lucide-react';
 
 /**
  * Shortlist (saved institutions) and recently viewed, kept in this browser
@@ -97,11 +98,12 @@ export function ShortlistButton({ item, compact = false }: { item: SavedItem; co
       disabled={full}
       aria-pressed={saved}
       title={full ? `Shortlist is full (${max})` : saved ? 'Remove from shortlist' : 'Add to shortlist'}
-      className={`inline-flex items-center gap-1 rounded-full border text-sm font-medium transition disabled:opacity-50 ${
-        compact ? 'h-8 w-8 justify-center' : 'px-3 py-1'
-      } ${saved ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-cyan-200 bg-white/80 text-teal-800 hover:border-teal-400'}`}
+      aria-label={compact ? (saved ? `Remove ${item.name} from shortlist` : `Add ${item.name} to shortlist`) : undefined}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition disabled:opacity-50 ${
+        compact ? 'h-8 w-8' : 'px-3 py-1.5'
+      } ${saved ? 'border-brand-100 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink hover:border-slate-300 hover:bg-subtle'}`}
     >
-      <span aria-hidden>{saved ? '★' : '☆'}</span>
+      {saved ? <BookmarkCheck className="h-4 w-4" aria-hidden /> : <Bookmark className="h-4 w-4" aria-hidden />}
       {!compact && (saved ? 'Saved' : 'Save')}
     </button>
   );
@@ -111,7 +113,7 @@ export function ShortlistButton({ item, compact = false }: { item: SavedItem; co
 export function ShortlistCount() {
   const { items } = useShortlist();
   if (!items.length) return null;
-  return <span className="ml-1 rounded-full bg-white/90 px-1.5 text-xs font-bold text-teal-700">{items.length}</span>;
+  return <span className="ml-1 rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{items.length}</span>;
 }
 
 /** Records a profile visit in "recently viewed". Renders nothing. */

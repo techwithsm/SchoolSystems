@@ -23,14 +23,14 @@ export function SyncPanel({ sources }: { sources: SourceInfo[] }) {
     });
 
   const smallButton =
-    'rounded-md border border-cyan-200 bg-white px-3 py-1 text-sm font-medium text-teal-800 hover:border-teal-400 hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50';
+    'rounded-md border border-line bg-white px-3 py-1 text-sm font-medium text-brand-700 hover:border-brand-600 hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
     <section className="space-y-6">
       <form action={formAction} className="space-y-4 rounded-lg border border-zinc-200 bg-white p-5">
         <fieldset className="space-y-3" disabled={pending}>
           <legend className="sr-only">Sources to sync</legend>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-100 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
             <span className="font-semibold">
               Sources to sync{' '}
               <span className="text-sm font-normal text-zinc-500">
@@ -53,14 +53,14 @@ export function SyncPanel({ sources }: { sources: SourceInfo[] }) {
           </div>
 
           {sources.map((s) => (
-            <label key={s.key} className="flex cursor-pointer gap-3 rounded-md p-1 hover:bg-cyan-50/60">
+            <label key={s.key} className="flex cursor-pointer gap-3 rounded-md p-1 hover:bg-subtle">
               <input
                 type="checkbox"
                 name="source"
                 value={s.key}
                 checked={selected.has(s.key)}
                 onChange={(e) => toggle(s.key, e.currentTarget.checked)}
-                className="mt-1 accent-teal-600"
+                className="mt-1 accent-brand-600"
               />
               <span>
                 <span className="font-medium">{s.label}</span>
@@ -76,7 +76,7 @@ export function SyncPanel({ sources }: { sources: SourceInfo[] }) {
             name="mode"
             value="sync"
             disabled={pending || noneSelected}
-            className="rounded-md bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:cursor-wait disabled:opacity-60"
+            className="rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:cursor-wait disabled:opacity-60"
           >
             Sync data
           </button>
@@ -122,7 +122,7 @@ function StatusBadge({ status }: { status: string }) {
       : status === 'partial'
         ? 'bg-amber-100 text-amber-800'
         : status === 'running'
-          ? 'bg-sky-100 text-sky-800'
+          ? 'bg-brand-50 text-ink'
           : 'bg-red-100 text-red-800';
   return <span className={`rounded px-2 py-0.5 text-sm font-medium ${color}`}>{status}</span>;
 }

@@ -9,6 +9,8 @@ import { getInstitution, getNearby, getSimilar, isUuid } from '@/lib/directory';
 import { SITE_NAME, SITE_URL } from '@/lib/site';
 import { institutionHref, slugify } from '@/lib/text';
 
+const requestTime = () => Date.now();
+
 type Params = PageProps<'/institutions/[id]/[[...slug]]'>['params'];
 
 /** Title, description and canonical (readable) URL for search engines and link previews. */
@@ -38,12 +40,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 /** Stand-alone page for one institution (shareable, indexable). */
 export default function InstitutionPage({ params }: { params: Params }) {
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-4 px-4 py-8">
-      <nav className="flex items-center gap-2 text-sm">
-        <Link href="/search" className="font-medium text-teal-700 hover:underline">
-          ← Search
-        </Link>
-      </nav>
+    <main className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:py-8">
       <Suspense fallback={<SkeletonPanel />}>
         <Detail params={params} />
       </Suspense>
@@ -63,6 +60,8 @@ async function Detail({ params }: { params: Params }) {
   if (wanted && (slug?.length !== 1 || slug[0] !== wanted)) permanentRedirect(institutionHref(d.id, d.name));
 
   const [nearby, similar] = await Promise.all([getNearby(d.id), getSimilar(d)]);
+  // Rendered per request (after connection()), so the clock can be read here.
+  const now = requestTime();
 
   // Structured data (schema.org) so search engines understand the page.
   const jsonLd = {
@@ -92,20 +91,32 @@ async function Detail({ params }: { params: Params }) {
         // JSON.stringify output with '<' escaped cannot break out of the script tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <nav aria-label="Breadcrumb" className="text-sm text-sky-700">
-        <Link href={`/countries/${d.country_iso2.toLowerCase()}`} className="hover:underline">
-          {d.country_name}
-        </Link>
-        {d.subdivision_name && d.subdivision_code && (
-          <>
-            {' › '}
-            <Link href={`/search?country=${d.country_iso2}&state=${d.subdivision_code}`} className="hover:underline">
-              {d.subdivision_name}
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li>
+            <Link href="/search" className="hover:text-ink hover:underline">
+              Discover
             </Link>
-          </>
-        )}
+          </li>
+          <li aria-hidden>/</li>
+          <li>
+            <Link href={`/countries/${d.country_iso2.toLowerCase()}`} className="hover:text-ink hover:underline">
+              {d.country_name}
+            </Link>
+          </li>
+          {d.subdivision_name && d.subdivision_code && (
+            <>
+              <li aria-hidden>/</li>
+              <li>
+                <Link href={`/search?country=${d.country_iso2}&state=${d.subdivision_code}`} className="hover:text-ink hover:underline">
+                  {d.subdivision_name}
+                </Link>
+              </li>
+            </>
+          )}
+        </ol>
       </nav>
-      <InstitutionDetailView d={d} nearby={nearby} similar={similar} hrefFor={(other, name) => institutionHref(other, name)} />
+      <InstitutionDetailView d={d} nearby={nearby} similar={similar} now={now} hrefFor={(other, name) => institutionHref(other, name)} />
     </>
   );
 }

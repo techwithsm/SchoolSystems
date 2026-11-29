@@ -432,7 +432,7 @@ export interface InstitutionDetail extends InstitutionRow {
   status_code: string | null;
   verification_status: string;
   last_verified: string | null;
-  source: { title: string; url: string | null; publisher: string | null; accessed_on: string } | null;
+  source: { title: string; url: string | null; publisher: string | null; accessed_on: string; source_type_code: string | null } | null;
   affiliatedColleges: { id: string; name: string; district: string | null }[];
   affiliatedCount: number;
   checks: { website_checked_at: string | null; website_found_by: string | null; phone_source: string | null; email_source: string | null } | null;
@@ -457,7 +457,7 @@ export const getInstitution = cache(async (id: string): Promise<InstitutionDetai
 
   const [sourceRes, collegesRes, checksRes] = await Promise.all([
     row.source_id
-      ? db.schema('core').from('sources').select('title, url, publisher, accessed_on').eq('id', row.source_id as string).maybeSingle()
+      ? db.schema('core').from('sources').select('title, url, publisher, accessed_on, source_type_code').eq('id', row.source_id as string).maybeSingle()
       : Promise.resolve({ data: null }),
     db
       .schema('edu')

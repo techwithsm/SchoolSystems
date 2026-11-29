@@ -3,41 +3,78 @@
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
-import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize2 } from 'lucide-react';
+import { useDiscovery } from '@/app/search/discovery';
 import { typeStyle } from '../type-style';
+import { MapPreview } from './map-preview';
 
 type Point = [id: string, name: string, lat: number, lng: number, type: string];
+type MarkerState = 'normal' | 'hover' | 'selected';
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+function markerHtml(hex: string, state: MarkerState): string {
+  const size = state === 'selected' ? 22 : state === 'hover' ? 18 : 13;
+  const ring = state === 'selected' ? `box-shadow:0 0 0 5px rgb(22 140 135 / .30),0 2px 6px rgba(0,0,0,.35);` : 'box-shadow:0 1px 3px rgba(0,0,0,.35);';
+  return `<span style="display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${hex};border:${state === 'normal' ? 2 : 3}px solid white;${ring}transition:all .15s"></span>`;
+}
+
 /**
- * Clustered map of all institutions matching the current filters.
- * Clicking a dot opens its details (same page, ?sel=<id>).
+ * Discover map: clustered markers for every institution matching the filters,
+ * in sync with the result list (shared selection and hover state).
  */
 export function InstitutionsMap({
   query,
-  selectHrefBase,
   nearLat = null,
   nearLng = null,
 }: {
   /** Query string of the current filters, for /api/map-points. */
   query: string;
-  /** Search URL without sel; '&sel=<id>' / '?sel=<id>' is appended. */
-  selectHrefBase: string;
   /** Visitor location (plain numbers so the map is not rebuilt on every page update). */
   nearLat?: number | null;
   nearLng?: number | null;
 }) {
-  const near = nearLat != null && nearLng != null ? { lat: nearLat, lng: nearLng } : null;
+  const { selectedId, selectSource, hoveredId, select, mobileView } = useDiscovery();
   const ref = useRef<HTMLDivElement>(null);
-  const router = useRouter();
   const [status, setStatus] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading');
-  const [info, setInfo] = useState('');
+  const [info, setInfo] = useState<{ count: number; capped: boolean } | null>(null);
+  const [pointIds, setPointIds] = useState<Set<string>>(() => new Set());
 
+  // Leaflet objects live outside React state.
+  const lib = useRef<{
+    L: typeof import('leaflet');
+    map: import('leaflet').Map;
+    cluster: import('leaflet').MarkerClusterGroup;
+    markers: Map<string, { marker: import('leaflet').Marker; hex: string }>;
+    bounds: import('leaflet').LatLngBounds | null;
+    fitted: boolean;
+  } | null>(null);
+  const styled = useRef<{ selected: string | null; hover: string | null }>({ selected: null, hover: null });
+  const selectRef = useRef(select);
+  useEffect(() => {
+    selectRef.current = select;
+  }, [select]);
+
+  const setIcon = useCallback((id: string | null, state: MarkerState) => {
+    const l = lib.current;
+    const m = id ? l?.markers.get(id) : undefined;
+    if (!l || !m) return;
+    const size = state === 'selected' ? 22 : state === 'hover' ? 18 : 13;
+    m.marker.setIcon(l.L.divIcon({ className: '', html: markerHtml(m.hex, state), iconSize: [size, size], iconAnchor: [size / 2, size / 2] }));
+    m.marker.setZIndexOffset(state === 'normal' ? 0 : state === 'hover' ? 900 : 1000);
+  }, []);
+
+  const fitAll = useCallback(() => {
+    const l = lib.current;
+    if (!l?.bounds) return;
+    l.map.fitBounds(l.bounds, { padding: [40, 40], maxZoom: 13 });
+  }, []);
+
+  // Build the map whenever the filters change.
   useEffect(() => {
     let cancelled = false;
-    let map: import('leaflet').Map | null = null;
+    let observer: ResizeObserver | null = null;
 
     (async () => {
       setStatus('loading');
@@ -54,70 +91,147 @@ export function InstitutionsMap({
         return;
       }
 
-      map = L.map(ref.current, { scrollWheelZoom: true, worldCopyJump: true }).setView([20, 10], 2);
+      const map = L.map(ref.current, { scrollWheelZoom: true, worldCopyJump: true, zoomControl: false }).setView([20, 10], 2);
+      L.control.zoom({ position: 'topright' }).addTo(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(map);
 
       const cluster = L.markerClusterGroup({ chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 50 });
-      const sep = selectHrefBase.includes('?') ? '&' : '?';
+      const markers = new Map<string, { marker: import('leaflet').Marker; hex: string }>();
       for (const [id, name, lat, lng, type] of body.points) {
-        const style = typeStyle(type);
+        const hex = typeStyle(type).hex;
         const marker = L.marker([lat, lng], {
-          icon: L.divIcon({
-            className: '',
-            html: `<span style="display:block;width:14px;height:14px;border-radius:9999px;background:${style.hex};border:2px solid white;box-shadow:0 1px 3px rgba(0,0,0,.35)"></span>`,
-            iconSize: [14, 14],
-            iconAnchor: [7, 7],
-          }),
+          icon: L.divIcon({ className: '', html: markerHtml(hex, 'normal'), iconSize: [13, 13], iconAnchor: [6.5, 6.5] }),
           title: name,
+          alt: name,
+          keyboard: true,
         });
-        marker.bindTooltip(escapeHtml(name), { direction: 'top', offset: [0, -6] });
-        marker.on('click', () => router.push(`${selectHrefBase}${sep}sel=${id}`, { scroll: false }));
+        marker.bindTooltip(escapeHtml(name), { direction: 'top', offset: [0, -8] });
+        marker.on('click', () => selectRef.current(id, 'map'));
+        markers.set(id, { marker, hex });
         cluster.addLayer(marker);
       }
       map.addLayer(cluster);
+      map.on('click', () => selectRef.current(null, 'map'));
 
-      if (near) {
-        L.circleMarker([near.lat, near.lng], { radius: 8, color: '#0f766e', fillColor: '#5eead4', fillOpacity: 0.9, weight: 3 })
-          .bindTooltip('You are here')
-          .addTo(map);
-      }
+      let bounds: import('leaflet').LatLngBounds | null = null;
       if (body.points.length) {
-        const bounds = L.latLngBounds(body.points.map((p) => [p[2], p[3]] as [number, number]));
-        if (near) bounds.extend([near.lat, near.lng]);
-        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
-        if (near) map.setView([near.lat, near.lng], 11);
+        bounds = L.latLngBounds(body.points.map((p) => [p[2], p[3]] as [number, number]));
       }
-      setInfo(
-        body.points.length
-          ? `${body.points.length.toLocaleString('en')} institutions with a map location${body.capped ? ' (first 20,000; narrow the filters to see all)' : ''}.`
-          : '',
-      );
+      if (nearLat != null && nearLng != null) {
+        L.circleMarker([nearLat, nearLng], { radius: 8, color: '#0b1f33', fillColor: '#2aa39d', fillOpacity: 1, weight: 3 })
+          .bindTooltip('Your location')
+          .addTo(map);
+        bounds = bounds ? bounds.extend([nearLat, nearLng]) : L.latLngBounds([[nearLat, nearLng]]);
+      }
+      lib.current = { L, map, cluster, markers, bounds, fitted: false };
+      styled.current = { selected: null, hover: null };
+
+      // Fit once the container has a size (it can be hidden on phones).
+      const fitWhenVisible = () => {
+        const l = lib.current;
+        if (!l || !ref.current || ref.current.clientWidth === 0) return;
+        l.map.invalidateSize();
+        if (!l.fitted) {
+          l.fitted = true;
+          if (nearLat != null && nearLng != null) l.map.setView([nearLat, nearLng], 11);
+          else if (l.bounds) l.map.fitBounds(l.bounds, { padding: [40, 40], maxZoom: 13 });
+        }
+      };
+      observer = new ResizeObserver(fitWhenVisible);
+      observer.observe(ref.current);
+      fitWhenVisible();
+
+      setPointIds(new Set(markers.keys()));
+      setInfo({ count: body.points.length, capped: body.capped });
       setStatus(body.points.length ? 'ready' : 'empty');
     })().catch(() => !cancelled && setStatus('error'));
 
     return () => {
       cancelled = true;
-      map?.remove();
+      observer?.disconnect();
+      lib.current?.map.remove();
+      lib.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- near is derived from nearLat/nearLng
-  }, [query, selectHrefBase, nearLat, nearLng, router]);
+  }, [query, nearLat, nearLng]);
+
+  // Selection: enlarge the marker; bring it into view unless it was clicked on the map.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const prev = styled.current.selected;
+    if (prev && prev !== selectedId) setIcon(prev, prev === styled.current.hover ? 'hover' : 'normal');
+    styled.current.selected = selectedId;
+    const l = lib.current;
+    const m = selectedId ? l?.markers.get(selectedId) : undefined;
+    if (!l || !m || !selectedId) return;
+    if (selectSource === 'map') {
+      setIcon(selectedId, 'selected');
+      return;
+    }
+    l.cluster.zoomToShowLayer(m.marker, () => {
+      setIcon(selectedId, 'selected');
+      const target = Math.max(l.map.getZoom(), 12);
+      l.map.setView(m.marker.getLatLng(), target, { animate: true });
+    });
+  }, [selectedId, selectSource, status, setIcon]);
+
+  // Hover in the list: highlight the marker (when it is not inside a cluster).
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const prev = styled.current.hover;
+    if (prev && prev !== hoveredId && prev !== styled.current.selected) setIcon(prev, 'normal');
+    styled.current.hover = hoveredId;
+    if (hoveredId && hoveredId !== styled.current.selected) setIcon(hoveredId, 'hover');
+  }, [hoveredId, status, setIcon]);
+
+  // Phones: the map becomes visible after switching tabs.
+  useEffect(() => {
+    if (mobileView === 'map') setTimeout(() => lib.current?.map.invalidateSize(), 50);
+  }, [mobileView]);
+
+  const hasLocation = selectedId ? pointIds.has(selectedId) : false;
 
   return (
-    <div className="space-y-2">
-      <div className="relative overflow-hidden rounded-2xl border border-cyan-100 bg-sky-50 shadow-sm">
-        <div ref={ref} className="h-[60vh] min-h-[380px] w-full" />
-        {status !== 'ready' && (
-          <div className="absolute inset-0 z-[500] grid place-items-center bg-white/70 text-sm text-sky-800">
+    <div className="relative h-full w-full bg-[#eef2f6]">
+      <div ref={ref} className="h-full w-full" aria-label="Map of institutions" role="region" />
+
+      {status !== 'ready' && (
+        <div className="absolute inset-0 z-[500] grid place-items-center bg-white/60 text-sm text-muted">
+          <p className="card px-4 py-3">
             {status === 'loading' && 'Loading map…'}
             {status === 'empty' && 'None of these institutions has a map location yet.'}
             {status === 'error' && 'The map is not available right now.'}
+          </p>
+        </div>
+      )}
+
+      {status === 'ready' && info && (
+        <div className="pointer-events-none absolute left-3 top-3 z-[500] flex flex-wrap items-center gap-2">
+          <div className="pointer-events-auto rounded-lg border border-line bg-white/95 px-3 py-1.5 text-xs text-muted shadow-[var(--shadow-card)] backdrop-blur">
+            <span className="font-semibold text-ink">{info.count.toLocaleString('en')}</span> on the map
+            {info.capped && <span> · first 20,000, narrow the filters to see all</span>}
+            <span className="ml-3 hidden items-center gap-3 sm:inline-flex" aria-label="Legend">
+              {[
+                ['University', typeStyle('higher_ed_university').hex],
+                ['College', typeStyle('higher_ed_college').hex],
+                ['Other', typeStyle(null).hex],
+              ].map(([label, hex]) => (
+                <span key={label} className="inline-flex items-center gap-1">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: hex }} aria-hidden />
+                  {label}
+                </span>
+              ))}
+            </span>
           </div>
-        )}
-      </div>
-      {info && <p className="text-xs text-sky-600">{info} Click a dot for details.</p>}
+          <button type="button" onClick={fitAll} className="pointer-events-auto icon-btn h-8 w-8 shadow-[var(--shadow-card)]" title="Show all results" aria-label="Show all results on the map">
+            <Maximize2 className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {selectedId && <MapPreview id={selectedId} hasLocation={hasLocation || status !== 'ready'} onClose={() => select(null, 'map')} />}
     </div>
   );
 }

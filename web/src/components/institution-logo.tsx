@@ -34,7 +34,7 @@ export function InstitutionLogo({
 
   if (src) {
     return (
-      <span className="grid shrink-0 place-items-center overflow-hidden rounded-xl border border-cyan-100 bg-white" style={box}>
+      <span className="grid shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-white" style={box}>
         <img
           src={src}
           alt=""
@@ -56,7 +56,7 @@ export function InstitutionLogo({
   return (
     <span
       aria-hidden
-      className={`grid shrink-0 place-items-center rounded-xl text-sm font-bold text-white ${style.accent}`}
+      className={`grid shrink-0 place-items-center rounded-lg text-sm font-semibold text-white ${style.dot}`}
       style={box}
     >
       {initials(name)}

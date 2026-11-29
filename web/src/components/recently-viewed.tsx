@@ -10,16 +10,16 @@ export function RecentlyViewed({ title = 'Recently viewed' }: { title?: string }
   if (!items.length) return null;
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-sky-950">{title}</h2>
+      <h2 className="section-title">{title}</h2>
       <ul className="flex gap-3 overflow-x-auto pb-2 panel-scroll">
         {items.map((i) => (
           <li key={i.id} className="shrink-0">
             <Link
               href={institutionHref(i.id, i.name)}
-              className="block w-60 rounded-xl border border-cyan-100 bg-white p-3 shadow-sm hover:border-cyan-300 hover:shadow-md"
+              className="block w-60 card-interactive p-3"
             >
-              <span className="line-clamp-2 font-medium text-sky-950">{i.name}</span>
-              <span className="mt-1 block truncate text-xs text-sky-600">{i.place}</span>
+              <span className="line-clamp-2 font-medium text-ink">{i.name}</span>
+              <span className="mt-1 block truncate text-xs text-muted">{i.place}</span>
             </Link>
           </li>
         ))}

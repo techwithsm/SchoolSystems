@@ -35,7 +35,7 @@ async function AdminArea() {
     return (
       <p>
         Please{' '}
-        <Link href="/login" className="font-medium text-teal-700 underline">
+        <Link href="/login" className="font-medium text-brand-700 underline">
           sign in
         </Link>{' '}
         to use the admin area.
@@ -102,7 +102,7 @@ async function Corrections() {
           {items.map((c) => (
             <li key={c.id} className="rounded-lg border border-zinc-200 bg-white p-3 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <Link href={`/institutions/${c.institution_id}`} className="font-medium text-teal-700 underline" target="_blank">
+                <Link href={`/institutions/${c.institution_id}`} className="font-medium text-brand-700 underline" target="_blank">
                   {c.schools?.name ?? c.institution_id}
                 </Link>
                 <span className="text-xs text-zinc-500">

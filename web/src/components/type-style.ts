@@ -1,20 +1,26 @@
-/** Colour and icon per institution type: one visual language across the site. */
+/**
+ * Restrained visual language per institution type: one neutral label and a
+ * single accent colour (used for map markers and a small dot), no loud badges.
+ */
 export interface TypeStyle {
-  icon: string;
-  /** Tailwind classes for badges. */
-  badge: string;
-  /** Tailwind classes for the avatar / accent bar. */
-  accent: string;
-  /** Hex colour for map markers. */
-  hex: string;
+  /** Short label for cards. */
   short: string;
+  /** Hex colour for map markers and dots. */
+  hex: string;
+  /** Tailwind background class for the small dot / avatar. */
+  dot: string;
+  /** Tailwind classes for the (rare) soft badge. */
+  badge: string;
+  /** Kept for compatibility with older components. */
+  accent: string;
+  icon: string;
 }
 
 const STYLES: Record<string, TypeStyle> = {
-  higher_ed_university: { icon: '🏛️', badge: 'bg-teal-100 text-teal-800', accent: 'bg-teal-500', hex: '#0d9488', short: 'University' },
-  higher_ed_college: { icon: '🎓', badge: 'bg-cyan-100 text-cyan-800', accent: 'bg-cyan-500', hex: '#0891b2', short: 'College' },
+  higher_ed_university: { short: 'University', hex: '#142b45', dot: 'bg-navy-900', badge: 'bg-subtle text-navy-900', accent: 'bg-navy-900', icon: '' },
+  higher_ed_college: { short: 'College', hex: '#168c87', dot: 'bg-brand-600', badge: 'bg-brand-50 text-brand-700', accent: 'bg-brand-600', icon: '' },
 };
-const DEFAULT: TypeStyle = { icon: '🏫', badge: 'bg-sky-100 text-sky-800', accent: 'bg-sky-500', hex: '#0284c7', short: 'School' };
+const DEFAULT: TypeStyle = { short: 'School', hex: '#64748b', dot: 'bg-slate-500', badge: 'bg-subtle text-muted', accent: 'bg-slate-500', icon: '' };
 
 export function typeStyle(code: string | null | undefined): TypeStyle {
   return (code && STYLES[code]) || DEFAULT;

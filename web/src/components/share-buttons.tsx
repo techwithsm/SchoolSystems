@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import { Check, Link2, MessageCircle } from 'lucide-react';
 
 /** Share via the phone's share sheet, WhatsApp, or copy the link. */
 export function ShareButtons({ title, path }: { title: string; path: string }) {
   const [copied, setCopied] = useState(false);
   const url = () => `${window.location.origin}${path}`;
-  const cls =
-    'inline-flex items-center gap-1 rounded-full border border-cyan-200 bg-white/80 px-3 py-1 text-sm font-medium text-teal-800 shadow-sm hover:border-teal-400 hover:bg-white';
+  const cls = 'btn-secondary';
 
   return (
     <>
@@ -32,7 +32,8 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
           }
         }}
       >
-        🔗 {copied ? 'Link copied' : 'Share'}
+        {copied ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}
+        {copied ? 'Link copied' : 'Share'}
       </button>
       <a
         className={cls}
@@ -43,7 +44,7 @@ export function ShareButtons({ title, path }: { title: string; path: string }) {
         target="_blank"
         rel="noopener noreferrer"
       >
-        💬 WhatsApp
+        <MessageCircle className="h-4 w-4" aria-hidden /> WhatsApp
       </a>
     </>
   );

@@ -1,5 +1,20 @@
 import Link from 'next/link';
+import {
+  Building2,
+  CalendarDays,
+  CircleDashed,
+  ExternalLink,
+  Globe,
+  Landmark,
+  Mail,
+  MapPin,
+  Navigation,
+  Phone,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
 import type { InstitutionDetail, RelatedInstitution } from '@/lib/directory';
+import { daysAgo, reviewState, sourceKind, SOURCE_KIND_LABEL } from '@/lib/provenance';
 import { institutionHref } from '@/lib/text';
 import { CorrectionForm } from './correction-form';
 import { InstitutionLogo } from './institution-logo';
@@ -12,24 +27,16 @@ const LOCALITY: Record<string, string> = { urban: 'Urban', suburban: 'Suburban',
 
 interface Props {
   d: InstitutionDetail;
-  /** Builds the link that selects another institution (panel) or opens its page. */
+  /** Builds the link that opens another institution. */
   hrefFor: (id: string, name?: string) => string;
-  /** Panel only: link that closes the panel. */
-  closeHref?: string;
   nearby?: RelatedInstitution[];
   similar?: RelatedInstitution[];
-  /** Full page shows everything; the side panel is more compact. */
-  variant?: 'page' | 'panel';
+  /** Current time (ms), passed in so rendering stays pure. */
+  now: number;
 }
 
-function daysAgo(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
-}
-
-/** Full information about one institution: side panel and /institutions/[id]. */
-export function InstitutionDetailView({ d, hrefFor, closeHref, nearby = [], similar = [], variant = 'page' }: Props) {
+/** Full profile of one institution (/institutions/[id]). */
+export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], now }: Props) {
   const style = typeStyle(d.school_type_code);
   const place = [d.city ?? d.district, d.subdivision_name, d.country_name].filter(Boolean).join(', ');
   const address = [d.address_line, d.city, d.district, d.subdivision_name, d.postal_code, d.country_name].filter(Boolean).join(', ');
@@ -38,188 +45,342 @@ export function InstitutionDetailView({ d, hrefFor, closeHref, nearby = [], simi
     ? `https://www.google.com/maps/dir/?api=1&destination=${d.latitude},${d.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.name}, ${place}`)}`;
   const saved = { id: d.id, name: d.name, place };
-  const checked = daysAgo(d.checks?.website_checked_at);
+  const checked = daysAgo(d.checks?.website_checked_at, now);
+  const kind = sourceKind(d.source?.source_type_code);
+  const review = reviewState(d.verification_status);
+
+  const details: [string, boolean][] = [
+    ['Street address', !!d.address_line],
+    ['Map location', hasPoint],
+    ['Phone', !!d.phone],
+    ['Email', !!d.email],
+    ['Website', !!d.website],
+    ['Year established', !!d.year_established],
+    ['Management', !!d.management_label],
+  ];
+  const known = details.filter(([, v]) => v).length;
+
+  const sections = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'contact', label: 'Contact & location' },
+    ...(d.affiliatedCount > 0 || d.affiliated_to_id ? [{ id: 'affiliations', label: 'Affiliations' }] : []),
+    ...(nearby.length || similar.length ? [{ id: 'nearby', label: 'Nearby & similar' }] : []),
+    { id: 'data', label: 'Data & sources' },
+  ];
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-cyan-100 bg-white shadow-sm">
+    <article>
       <TrackRecent item={saved} />
-      <div className={`h-1.5 ${style.accent}`} aria-hidden />
-      <header className="relative bg-gradient-to-br from-sky-100 via-cyan-50 to-teal-100 px-5 pb-5 pt-4">
-        {closeHref && (
-          <Link
-            href={closeHref}
-            scroll={false}
-            aria-label="Close details"
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-lg text-sky-800 hover:bg-white/70"
-          >
-            ×
-          </Link>
-        )}
-        <div className="flex items-start gap-4 pr-8">
-          <InstitutionLogo name={d.name} website={d.website} typeCode={d.school_type_code} size={variant === 'page' ? 64 : 52} />
-          <div className="min-w-0">
-            <div className="flex flex-wrap gap-1.5">
-              <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.badge}`}>
-                {style.icon} {d.school_type_label}
-              </span>
-              {d.verification_status === 'verified' && (
-                <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">✓ Verified</span>
+
+      {/* Header */}
+      <header className="card overflow-hidden">
+        <div className="h-1 bg-gradient-to-r from-navy-900 via-navy-800 to-brand-600" aria-hidden />
+        <div className="p-5 sm:p-7">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+            <InstitutionLogo name={d.name} website={d.website} typeCode={d.school_type_code} size={72} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-subtle px-2 py-0.5 text-xs font-medium text-ink">
+                  <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
+                  {d.local_type ?? d.school_type_label}
+                </span>
+                {d.management_label && <span className="tag">{d.management_label}</span>}
+                {review === 'verified' ? (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-verified">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Reviewed
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-warning" title="Imported automatically; not yet reviewed by our team">
+                    <CircleDashed className="h-3.5 w-3.5" aria-hidden /> Awaiting review
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-2 text-2xl font-semibold leading-tight tracking-tight text-navy-900 sm:text-3xl">{d.name}</h1>
+              {d.local_name && <p className="mt-1 text-muted">{d.local_name}</p>}
+              {place && (
+                <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                  {place}
+                </p>
               )}
             </div>
-            <h2 className={`mt-2 font-semibold leading-tight text-sky-950 ${variant === 'page' ? 'text-3xl' : 'text-2xl'}`}>{d.name}</h2>
-            {d.local_name && <p className="mt-1 text-sky-800">{d.local_name}</p>}
-            {place && <p className="mt-1 text-sm text-sky-700">📍 {place}</p>}
+          </div>
+
+          <div className="mt-6 flex flex-wrap gap-2">
+            {d.website && (
+              <a href={d.website} target="_blank" rel="noopener noreferrer nofollow" className="btn-primary">
+                <Globe className="h-4 w-4" aria-hidden /> Visit website
+              </a>
+            )}
+            {d.phone && (
+              <a href={`tel:${d.phone.replace(/[^+0-9]/g, '')}`} className="btn-secondary">
+                <Phone className="h-4 w-4" aria-hidden /> Call
+              </a>
+            )}
+            {d.email && (
+              <a href={`mailto:${d.email}`} className="btn-secondary">
+                <Mail className="h-4 w-4" aria-hidden /> Email
+              </a>
+            )}
+            <a href={directions} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              <Navigation className="h-4 w-4" aria-hidden /> Directions
+            </a>
+            <ShortlistButton item={saved} />
+            <ShareButtons title={d.name} path={institutionHref(d.id, d.name)} />
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          {d.website && (
-            <a href={d.website} target="_blank" rel="noopener noreferrer nofollow" className={actionClass}>
-              🌐 Website
-            </a>
-          )}
-          {d.phone && (
-            <a href={`tel:${d.phone.replace(/[^+0-9]/g, '')}`} className={actionClass}>
-              📞 Call
-            </a>
-          )}
-          {d.email && (
-            <a href={`mailto:${d.email}`} className={actionClass}>
-              ✉️ Email
-            </a>
-          )}
-          <a href={directions} target="_blank" rel="noopener noreferrer" className={actionClass}>
-            🧭 Directions
-          </a>
-          <ShortlistButton item={saved} />
-          <ShareButtons title={d.name} path={institutionHref(d.id, d.name)} />
-        </div>
+        {/* In-page navigation */}
+        <nav aria-label="Profile sections" className="panel-scroll overflow-x-auto border-t border-line px-3 sm:px-5">
+          <ul className="flex gap-1 whitespace-nowrap text-sm">
+            {sections.map((s) => (
+              <li key={s.id}>
+                <a href={`#${s.id}`} className="inline-block border-b-2 border-transparent px-2 py-3 font-medium text-muted hover:border-brand-600 hover:text-ink">
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </header>
 
-      <div className="space-y-6 px-5 py-5">
-        {/* Key facts */}
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Fact label="Type" value={d.local_type ?? d.school_type_label} />
-          <Fact label="Management" value={d.management_label} />
-          <Fact label="Established" value={d.year_established ? String(d.year_established) : null} />
-          <Fact
-            label={d.enrollment !== null ? 'Students' : 'Area'}
-            value={
-              d.enrollment !== null
-                ? `${d.enrollment.toLocaleString('en')}${d.enrollment_year ? ` (${d.enrollment_year})` : ''}`
-                : d.locality_type_code
-                  ? LOCALITY[d.locality_type_code]
-                  : null
-            }
-          />
-        </dl>
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-5">
+          {/* Overview */}
+          <Section id="overview" title="Overview">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Fact icon={Building2} label="Type" value={d.local_type ?? d.school_type_label} />
+              <Fact icon={Landmark} label="Management" value={d.management_label} />
+              <Fact icon={CalendarDays} label="Established" value={d.year_established ? String(d.year_established) : null} />
+              {d.enrollment !== null ? (
+                <Fact
+                  icon={Users}
+                  label="Students"
+                  value={`${d.enrollment.toLocaleString('en')}${d.enrollment_year ? ` (${d.enrollment_year})` : ''}`}
+                />
+              ) : (
+                <Fact icon={MapPin} label="Area" value={d.locality_type_code ? LOCALITY[d.locality_type_code] : null} />
+              )}
+            </dl>
+            <p className="mt-4 text-sm leading-relaxed text-muted">
+              {d.name} is {/^[aeiou]/i.test(d.local_type ?? d.school_type_label) ? 'an' : 'a'}{' '}
+              {(d.local_type ?? d.school_type_label).toLowerCase()}
+              {place ? ` in ${place}` : ''}
+              {d.year_established ? `, established in ${d.year_established}` : ''}
+              {d.affiliated_to_name ? `, affiliated to ${d.affiliated_to_name}` : ''}.
+              {' '}Programmes, fees, admissions and rankings are not yet available in our sources.
+            </p>
+          </Section>
 
-        {hasPoint && <MiniMap lat={d.latitude!} lng={d.longitude!} label={d.name} colour={style.hex} />}
+          {/* Contact & location */}
+          <Section id="contact" title="Contact & location">
+            <div className="grid gap-5 md:grid-cols-2">
+              <dl className="space-y-3 text-sm">
+                <Row icon={MapPin} label="Address">
+                  {address || null}
+                </Row>
+                <Row icon={Phone} label="Phone">
+                  {d.phone ? (
+                    <>
+                      <a href={`tel:${d.phone.replace(/[^+0-9]/g, '')}`} className="link">
+                        {d.phone}
+                      </a>
+                      <FieldSource value={d.checks?.phone_source} />
+                    </>
+                  ) : null}
+                </Row>
+                <Row icon={Mail} label="Email">
+                  {d.email ? (
+                    <>
+                      <a href={`mailto:${d.email}`} className="link break-all">
+                        {d.email}
+                      </a>
+                      <FieldSource value={d.checks?.email_source} />
+                    </>
+                  ) : null}
+                </Row>
+                <Row icon={Globe} label="Website">
+                  {d.website ? (
+                    <>
+                      <a href={d.website} target="_blank" rel="noopener noreferrer nofollow" className="link break-all">
+                        {d.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                      </a>
+                      {checked && <span className="block text-xs text-muted">Link checked {checked}</span>}
+                    </>
+                  ) : null}
+                </Row>
+                {!d.phone && !d.email && !d.website && !address && <p className="text-muted">No contact details in our sources yet.</p>}
+              </dl>
+              {hasPoint ? (
+                <MiniMap lat={d.latitude!} lng={d.longitude!} label={d.name} colour={style.hex} />
+              ) : (
+                <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-line bg-subtle p-4 text-center text-sm text-muted">
+                  No map location on record.
+                </div>
+              )}
+            </div>
+          </Section>
 
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
-          <Row label="Address">{address || null}</Row>
-          <Row label="Affiliated to">
-            {d.affiliated_to_id && d.affiliated_to_name ? (
-              <Link href={hrefFor(d.affiliated_to_id, d.affiliated_to_name)} scroll={false} className={linkClass}>
-                {d.affiliated_to_name}
-              </Link>
-            ) : null}
-          </Row>
-          <Row label="Phone">
-            {d.phone ? (
-              <>
-                {d.phone}
-                {d.checks?.phone_source === 'website' && <Note>from the official website</Note>}
-              </>
-            ) : null}
-          </Row>
-          <Row label="Email">
-            {d.email ? (
-              <>
-                {d.email}
-                {d.checks?.email_source === 'website' && <Note>from the official website</Note>}
-              </>
-            ) : null}
-          </Row>
-          <Row label="Website">
-            {d.website ? (
-              <>
-                <a href={d.website} target="_blank" rel="noopener noreferrer nofollow" className={`${linkClass} break-all`}>
-                  {d.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
-                </a>
-                {checked && <Note>✓ checked {checked}</Note>}
-              </>
-            ) : null}
-          </Row>
-          <Row label="Official ID">{d.external_id ? `${d.external_id_scheme ?? ''} ${d.external_id}`.trim() : null}</Row>
-        </dl>
-
-        {d.affiliatedCount > 0 && (
-          <section>
-            <h3 className="mb-2 font-semibold text-sky-950">
-              Affiliated colleges <Pill>{d.affiliatedCount.toLocaleString('en')}</Pill>
-            </h3>
-            <ul className="max-h-72 divide-y divide-cyan-50 overflow-auto rounded-lg border border-cyan-100 panel-scroll">
-              {d.affiliatedColleges.map((c) => (
-                <li key={c.id}>
-                  <Link href={hrefFor(c.id, c.name)} scroll={false} className="block px-3 py-2 text-sm hover:bg-cyan-50">
-                    <span className="text-sky-900">{c.name}</span>
-                    {c.district && <span className="text-sky-600"> · {c.district}</span>}
+          {/* Affiliations */}
+          {(d.affiliatedCount > 0 || d.affiliated_to_id) && (
+            <Section id="affiliations" title="Affiliations">
+              {d.affiliated_to_id && d.affiliated_to_name && (
+                <p className="text-sm text-ink">
+                  Affiliated to{' '}
+                  <Link href={hrefFor(d.affiliated_to_id, d.affiliated_to_name)} className="link">
+                    {d.affiliated_to_name}
                   </Link>
+                </p>
+              )}
+              {d.affiliatedCount > 0 && (
+                <div className={d.affiliated_to_id ? 'mt-4' : ''}>
+                  <p className="mb-2 text-sm font-medium text-ink">
+                    Affiliated colleges <span className="tag ml-1">{d.affiliatedCount.toLocaleString('en')}</span>
+                  </p>
+                  <ul className="panel-scroll max-h-80 divide-y divide-line overflow-auto rounded-lg border border-line">
+                    {d.affiliatedColleges.map((c) => (
+                      <li key={c.id}>
+                        <Link href={hrefFor(c.id, c.name)} className="block px-3 py-2.5 text-sm hover:bg-subtle">
+                          <span className="font-medium text-ink">{c.name}</span>
+                          {c.district && <span className="text-muted"> · {c.district}</span>}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {d.affiliatedCount > d.affiliatedColleges.length && (
+                    <p className="mt-1 text-xs text-muted">Showing the first {d.affiliatedColleges.length}.</p>
+                  )}
+                </div>
+              )}
+            </Section>
+          )}
+
+          {(nearby.length > 0 || similar.length > 0) && (
+            <Section id="nearby" title="Nearby & similar">
+              <div className="space-y-5">
+                {nearby.length > 0 && <Related title="Closest institutions" items={nearby} hrefFor={hrefFor} showDistance />}
+                {similar.length > 0 && <Related title={`Similar in ${d.subdivision_name ?? d.country_name}`} items={similar} hrefFor={hrefFor} />}
+              </div>
+            </Section>
+          )}
+        </div>
+
+        {/* Sidebar: provenance and completeness */}
+        <aside className="space-y-5" id="data" aria-label="Data and sources">
+          <div className="card p-5">
+            <h2 className="section-title text-base">Data & sources</h2>
+            <dl className="mt-4 space-y-4 text-sm">
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Source type</dt>
+                <dd className="mt-1 font-medium text-ink">{d.source ? SOURCE_KIND_LABEL[kind].label : 'Not recorded'}</dd>
+                {d.source && <dd className="mt-0.5 text-xs text-muted">{SOURCE_KIND_LABEL[kind].help}</dd>}
+              </div>
+              {d.source && (
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Dataset</dt>
+                  <dd className="mt-1 text-ink">
+                    {d.source.url ? (
+                      <a href={d.source.url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1">
+                        {d.source.title} <ExternalLink className="h-3 w-3" aria-hidden />
+                      </a>
+                    ) : (
+                      d.source.title
+                    )}
+                  </dd>
+                  {d.source.publisher && <dd className="text-xs text-muted">{d.source.publisher}</dd>}
+                  <dd className="text-xs text-muted">Retrieved {d.source.accessed_on}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Review status</dt>
+                <dd className="mt-1 text-ink">
+                  {review === 'verified'
+                    ? `Reviewed by our team${d.last_verified ? ` on ${d.last_verified.slice(0, 10)}` : ''}.`
+                    : 'Imported automatically from the source above; not yet reviewed by our team.'}
+                </dd>
+              </div>
+              {d.external_id && (
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Official ID</dt>
+                  <dd className="mt-1 font-mono text-xs text-ink">{`${d.external_id_scheme ?? ''} ${d.external_id}`.trim()}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+
+          <div className="card p-5">
+            <h2 className="section-title text-base">Profile completeness</h2>
+            <p className="mt-1 text-sm text-muted">
+              {known} of {details.length} key details available
+            </p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle" role="presentation">
+              <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.round((known / details.length) * 100)}%` }} />
+            </div>
+            <ul className="mt-4 space-y-1.5 text-sm">
+              {details.map(([label, ok]) => (
+                <li key={label} className={`flex items-center gap-2 ${ok ? 'text-ink' : 'text-muted'}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-brand-600' : 'bg-slate-300'}`} aria-hidden />
+                  {label}
+                  <span className="sr-only">{ok ? ': available' : ': not available'}</span>
                 </li>
               ))}
             </ul>
-            {d.affiliatedCount > d.affiliatedColleges.length && (
-              <p className="mt-1 text-xs text-sky-600">Showing the first {d.affiliatedColleges.length}.</p>
-            )}
-          </section>
-        )}
+          </div>
 
-        {nearby.length > 0 && <Related title="Nearby" items={nearby} hrefFor={hrefFor} showDistance />}
-        {similar.length > 0 && <Related title={`Similar in ${d.subdivision_name ?? d.country_name}`} items={similar} hrefFor={hrefFor} />}
-
-        <footer className="space-y-2 rounded-lg bg-sky-50 p-3 text-xs text-sky-700">
-          {d.source && (
-            <p>
-              Source:{' '}
-              {d.source.url ? (
-                <a href={d.source.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                  {d.source.title}
-                </a>
-              ) : (
-                d.source.title
-              )}
-              {d.source.publisher && `, ${d.source.publisher}`} (accessed {d.source.accessed_on}).
-            </p>
-          )}
-          {d.verification_status !== 'verified' && <p>Imported from official or open data; not yet reviewed by our team.</p>}
-          <p>Fields not shown are not available in the source data.</p>
-          <CorrectionForm institutionId={d.id} name={d.name} />
-        </footer>
+          <div className="card p-5 text-sm">
+            <h2 className="section-title text-base">Something wrong or missing?</h2>
+            <p className="mt-1 text-muted">Suggestions are checked by our team before anything changes.</p>
+            <div className="mt-3">
+              <CorrectionForm institutionId={d.id} name={d.name} />
+            </div>
+          </div>
+        </aside>
       </div>
     </article>
   );
 }
 
-const actionClass =
-  'inline-flex items-center gap-1 rounded-full border border-cyan-200 bg-white/80 px-3 py-1 text-sm font-medium text-teal-800 shadow-sm hover:border-teal-400 hover:bg-white';
-const linkClass = 'text-teal-700 underline decoration-cyan-300 underline-offset-2 hover:text-teal-900';
-
-function Fact({ label, value }: { label: string; value: string | null | undefined }) {
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-cyan-100 bg-sky-50/60 p-3">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-sky-600">{label}</dt>
-      <dd className="mt-0.5 text-sm font-semibold text-sky-950">{value || '—'}</dd>
+    <section id={id} aria-labelledby={`${id}-title`} className="card scroll-mt-24 p-5 sm:p-6">
+      <h2 id={`${id}-title`} className="section-title mb-4">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Fact({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string | null | undefined }) {
+  return (
+    <div className="rounded-lg border border-line p-3">
+      <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
+        <Icon className="h-3.5 w-3.5" aria-hidden />
+        {label}
+      </dt>
+      <dd className={`mt-1 text-sm font-semibold ${value ? 'text-ink' : 'font-normal text-slate-400'}`}>{value || 'Not available'}</dd>
     </div>
   );
 }
 
-function Pill({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-xs font-medium text-cyan-800">{children}</span>;
+function FieldSource({ value }: { value: string | null | undefined }) {
+  if (value === 'website') return <span className="block text-xs text-muted">From the institution’s website</span>;
+  if (value === 'source') return <span className="block text-xs text-muted">From the source dataset</span>;
+  return null;
 }
 
-function Note({ children }: { children: React.ReactNode }) {
-  return <span className="ml-2 text-xs text-teal-700">{children}</span>;
+/** One label/value line; skipped when the value is unknown. */
+function Row({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
+  if (children === null || children === undefined || children === '') return null;
+  return (
+    <div className="flex gap-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
+      <div className="min-w-0">
+        <dt className="text-xs font-medium text-muted">{label}</dt>
+        <dd className="text-ink">{children}</dd>
+      </div>
+    </div>
+  );
 }
 
 function Related({
@@ -234,17 +395,17 @@ function Related({
   showDistance?: boolean;
 }) {
   return (
-    <section>
-      <h3 className="mb-2 font-semibold text-sky-950">{title}</h3>
+    <div>
+      <h3 className="mb-2 text-sm font-semibold text-ink">{title}</h3>
       <ul className="grid gap-2 sm:grid-cols-2">
         {items.map((r) => (
           <li key={r.id}>
-            <Link href={hrefFor(r.id, r.name)} scroll={false} className="flex items-center gap-2 rounded-lg border border-cyan-100 p-2 text-sm hover:border-cyan-300 hover:bg-cyan-50">
-              <span aria-hidden>{typeStyle(r.school_type_code).icon}</span>
+            <Link href={hrefFor(r.id, r.name)} className="flex items-center gap-3 rounded-lg border border-line p-3 text-sm transition hover:border-slate-300 hover:bg-subtle">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${typeStyle(r.school_type_code).dot}`} aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium text-sky-950">{r.name}</span>
-                <span className="block truncate text-xs text-sky-600">
-                  {[r.city, showDistance && r.distance_km != null ? `${r.distance_km < 1 ? '<1' : Math.round(r.distance_km)} km away` : null]
+                <span className="block truncate font-medium text-ink">{r.name}</span>
+                <span className="block truncate text-xs text-muted">
+                  {[r.city, r.school_type_label, showDistance && r.distance_km != null ? `${r.distance_km < 1 ? '<1' : Math.round(r.distance_km)} km away` : null]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -253,17 +414,6 @@ function Related({
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/** One label/value line; skipped when the value is unknown. */
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  if (children === null || children === undefined || children === '') return null;
-  return (
-    <>
-      <dt className="font-medium text-sky-600">{label}</dt>
-      <dd className="text-sky-950">{children}</dd>
-    </>
+    </div>
   );
 }

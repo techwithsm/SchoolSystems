@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { Bookmark, Check, GitCompareArrows, Link2, X } from 'lucide-react';
 import { useShortlist } from '@/components/shortlist';
 import { institutionHref } from '@/lib/text';
 
@@ -13,14 +14,14 @@ export function ShortlistView() {
 
   if (!items.length) {
     return (
-      <div className="grid place-items-center rounded-2xl border-2 border-dashed border-cyan-200 bg-white/60 p-10 text-center">
-        <div>
-          <p className="text-4xl" aria-hidden>
-            ☆
-          </p>
-          <p className="mt-2 font-medium text-sky-900">Your shortlist is empty</p>
-          <p className="text-sm text-sky-600">Tap ☆ Save on any result or profile to keep it here (stored only in this browser).</p>
-          <Link href="/search" className="mt-4 inline-block rounded-full bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-2 text-sm font-semibold text-white">
+      <div className="grid place-items-center rounded-xl border border-dashed border-line bg-white p-10 text-center">
+        <div className="flex flex-col items-center">
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-brand-50 text-brand-700">
+            <Bookmark className="h-6 w-6" aria-hidden />
+          </span>
+          <p className="mt-2 font-medium text-navy-900">Your shortlist is empty</p>
+          <p className="text-sm text-muted">Use the bookmark button on any result or profile to keep it here (stored only in this browser).</p>
+          <Link href="/search" className="btn-primary mt-4">
             Start searching
           </Link>
         </div>
@@ -33,13 +34,13 @@ export function ShortlistView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-100 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 card p-3">
         <Link
           href={`/compare?ids=${compareIds.join(',')}`}
           aria-disabled={items.length < 2}
-          className={`rounded-full px-4 py-2 text-sm font-semibold text-white ${items.length < 2 ? 'pointer-events-none bg-sky-300' : 'bg-gradient-to-r from-cyan-500 to-teal-500'}`}
+          className={`btn-accent ${items.length < 2 ? 'pointer-events-none opacity-50' : ''}`}
         >
-          ⚖️ Compare {valid.length >= 2 ? `selected (${valid.length})` : `first ${Math.min(3, items.length)}`}
+          <GitCompareArrows className="h-4 w-4" aria-hidden /> Compare {valid.length >= 2 ? `selected (${valid.length})` : `first ${Math.min(3, items.length)}`}
         </Link>
         <button
           type="button"
@@ -52,36 +53,36 @@ export function ShortlistView() {
               /* clipboard blocked */
             }
           }}
-          className="rounded-full border border-cyan-200 bg-white px-4 py-2 text-sm font-semibold text-teal-800"
+          className="btn-secondary"
         >
-          🔗 {copied ? 'Link copied' : 'Copy comparison link'}
+          {copied ? <Check className="h-4 w-4" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />} {copied ? 'Link copied' : 'Copy comparison link'}
         </button>
-        <button type="button" onClick={clear} className="ml-auto text-sm text-sky-700 underline">
+        <button type="button" onClick={clear} className="btn-ghost ml-auto">
           Clear shortlist
         </button>
       </div>
-      <p className="text-xs text-sky-600">Tick up to 3 to choose which to compare.</p>
+      <p className="text-xs text-muted">Tick up to 3 to choose which to compare.</p>
       <ul className="grid gap-3 sm:grid-cols-2">
         {items.map((i) => {
           const isPicked = valid.includes(i.id);
           return (
-            <li key={i.id} className={`flex items-start gap-3 rounded-xl border bg-white p-4 shadow-sm ${isPicked ? 'border-teal-400 ring-2 ring-cyan-100' : 'border-cyan-100'}`}>
+            <li key={i.id} className={`flex items-start gap-3 rounded-xl border bg-white p-4 shadow-[var(--shadow-card)] ${isPicked ? 'border-brand-600 ring-1 ring-brand-600' : 'border-line'}`}>
               <input
                 type="checkbox"
                 checked={isPicked}
                 disabled={!isPicked && valid.length >= 3}
                 onChange={(e) => setPicked((p) => (e.target.checked ? [...p.filter((x) => x !== i.id), i.id] : p.filter((x) => x !== i.id)))}
-                className="mt-1 accent-teal-600"
+                className="mt-1 accent-brand-600"
                 aria-label={`Select ${i.name} for comparison`}
               />
               <div className="min-w-0 flex-1">
-                <Link href={institutionHref(i.id, i.name)} className="font-semibold text-sky-950 hover:text-teal-700">
+                <Link href={institutionHref(i.id, i.name)} className="font-semibold text-navy-900 hover:text-brand-700">
                   {i.name}
                 </Link>
-                <p className="truncate text-sm text-sky-600">{i.place}</p>
+                <p className="truncate text-sm text-muted">{i.place}</p>
               </div>
-              <button type="button" onClick={() => toggle(i)} className="text-sm text-sky-600 hover:text-red-700" aria-label={`Remove ${i.name}`}>
-                ✕
+              <button type="button" onClick={() => toggle(i)} className="rounded-md p-1 text-muted hover:bg-subtle hover:text-red-700" aria-label={`Remove ${i.name}`}>
+                <X className="h-4 w-4" aria-hidden />
               </button>
             </li>
           );

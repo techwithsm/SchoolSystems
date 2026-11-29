@@ -7,6 +7,7 @@ import { BarList } from '@/components/bar-list';
 import { EducationTimeline } from '@/components/education-timeline';
 import { SkeletonBlock } from '@/components/skeletons';
 import { SuggestBox } from '@/components/suggest-box';
+import { List, Map as MapIcon } from 'lucide-react';
 import { getCountryDetail, getCountryOverviews, getFacets } from '@/lib/directory';
 import { flag } from '@/lib/flags';
 
@@ -60,17 +61,21 @@ async function Country({ params }: { params: Params }) {
   return (
     <div className="space-y-8">
       {/* Header */}
-      <header className="overflow-hidden rounded-3xl bg-gradient-to-br from-sky-500 via-cyan-500 to-teal-500 p-6 text-white shadow-md sm:p-8">
-        <Link href="/countries" className="text-sm text-white/80 hover:underline">
-          ← All countries
-        </Link>
+      <header className="overflow-hidden rounded-xl bg-navy-950 p-6 text-white sm:p-8">
+        <nav aria-label="Breadcrumb" className="text-sm text-white/60">
+          <Link href="/countries" className="hover:text-white hover:underline">
+            Explore Countries
+          </Link>
+          <span aria-hidden> / </span>
+          <span className="text-white/90">{c.name}</span>
+        </nav>
         <div className="mt-3 flex items-center gap-4">
           <span aria-hidden className="text-6xl leading-none">
             {flag(iso2)}
           </span>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Education in {c.name}</h1>
-            <p className="text-white/85">{c.region_name ?? c.continent_name}</p>
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Education in {c.name}</h1>
+            <p className="text-white/70">{c.region_name ?? c.continent_name}</p>
           </div>
         </div>
         <div className="mt-6 max-w-2xl">
@@ -99,26 +104,26 @@ async function Country({ params }: { params: Params }) {
       </section>
 
       {detail.profileText && (
-        <section className="rounded-2xl border border-cyan-100 bg-white p-6 shadow-sm">
-          <h2 className="mb-2 text-lg font-semibold text-sky-950">Overview</h2>
-          <p className="leading-relaxed text-sky-900">{detail.profileText}</p>
+        <section className="card p-6">
+          <h2 className="mb-2 section-title">Overview</h2>
+          <p className="leading-relaxed text-navy-900">{detail.profileText}</p>
         </section>
       )}
 
       {/* Education system */}
-      <section className="rounded-2xl border border-cyan-100 bg-white p-6 shadow-sm">
-        <h2 className="mb-1 text-lg font-semibold text-sky-950">How the education system works</h2>
+      <section className="card p-6">
+        <h2 className="mb-1 section-title">How the education system works</h2>
         {detail.stages.length ? (
           <>
-            <p className="mb-4 text-sm text-sky-700">Typical ages for each stage, from early childhood to university.</p>
+            <p className="mb-4 text-sm text-ink">Typical ages for each stage, from early childhood to university.</p>
             <EducationTimeline stages={detail.stages} compulsoryStart={c.compulsory_start_age} compulsoryEnd={c.compulsory_end_age} />
             <ul className="mt-6 grid gap-3 md:grid-cols-2">
               {detail.stages.map((s) => (
-                <li key={`${s.sort_order}-${s.name}`} className="rounded-xl border border-cyan-100 bg-sky-50/50 p-4">
-                  <p className="font-semibold text-sky-950">
-                    {s.name} {s.local_name && <span className="font-normal text-sky-600">({s.local_name})</span>}
+                <li key={`${s.sort_order}-${s.name}`} className="rounded-xl border border-line bg-subtle p-4">
+                  <p className="font-semibold text-navy-900">
+                    {s.name} {s.local_name && <span className="font-normal text-muted">({s.local_name})</span>}
                   </p>
-                  <p className="text-xs text-sky-600">
+                  <p className="text-xs text-muted">
                     {[
                       s.start_age != null && s.end_age != null ? `Ages ${s.start_age}–${s.end_age}` : null,
                       s.grades_label ? `Grades ${s.grades_label}` : null,
@@ -128,38 +133,38 @@ async function Country({ params }: { params: Params }) {
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
-                  {s.notes && <p className="mt-1 text-sm text-sky-800">{s.notes}</p>}
+                  {s.notes && <p className="mt-1 text-sm text-ink">{s.notes}</p>}
                 </li>
               ))}
             </ul>
           </>
         ) : (
-          <p className="text-sm text-sky-700">
+          <p className="text-sm text-ink">
             The detailed education-system profile for {c.name} is being researched.
             {c.compulsory_years != null && ` Compulsory education lasts ${c.compulsory_years} years.`}
           </p>
         )}
-        {detail.compulsoryNotes && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{detail.compulsoryNotes}</p>}
+        {detail.compulsoryNotes && <p className="mt-4 rounded-lg bg-subtle p-3 text-sm text-ink">{detail.compulsoryNotes}</p>}
       </section>
 
       {/* Institutions charts */}
       {total > 0 && (
         <section className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-cyan-100 bg-white p-6 shadow-sm">
-            <h2 className="mb-3 text-lg font-semibold text-sky-950">Institutions by state / region</h2>
+          <div className="card p-6">
+            <h2 className="mb-3 section-title">Institutions by state / region</h2>
             <BarList rows={[...byState.values()].map((s) => ({ label: s.label, value: s.value, href: `/search?country=${iso2}&state=${s.code}` }))} max={12} />
           </div>
           <div className="space-y-6">
-            <div className="rounded-2xl border border-cyan-100 bg-white p-6 shadow-sm">
-              <h2 className="mb-3 text-lg font-semibold text-sky-950">By type</h2>
+            <div className="card p-6">
+              <h2 className="mb-3 section-title">By type</h2>
               <BarList rows={[...byType.values()].map((t) => ({ label: t.label, value: t.value, href: `/search?country=${iso2}&type=${t.code}` }))} />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href={`/search?country=${iso2}&view=map`} className="rounded-full bg-gradient-to-r from-cyan-500 to-teal-500 px-4 py-2 text-sm font-semibold text-white shadow-sm">
-                🗺️ See all on a map
+              <Link href={`/search?country=${iso2}&view=map`} className="btn-accent">
+                <MapIcon className="h-4 w-4" aria-hidden /> See all on the map
               </Link>
-              <Link href={`/search?country=${iso2}`} className="rounded-full border border-cyan-200 bg-white px-4 py-2 text-sm font-semibold text-teal-800">
-                ☰ Browse the list
+              <Link href={`/search?country=${iso2}`} className="btn-secondary">
+                <List className="h-4 w-4" aria-hidden /> Browse the list
               </Link>
             </div>
           </div>
@@ -167,22 +172,22 @@ async function Country({ params }: { params: Params }) {
       )}
 
       {detail.schoolTypes.length > 0 && (
-        <section className="rounded-2xl border border-cyan-100 bg-white p-6 shadow-sm">
-          <h2 className="mb-3 text-lg font-semibold text-sky-950">Types of schools and institutions</h2>
+        <section className="card p-6">
+          <h2 className="mb-3 section-title">Types of schools and institutions</h2>
           <ul className="grid gap-3 md:grid-cols-2">
             {detail.schoolTypes.map((t) => (
-              <li key={`${t.label}-${t.local_name}`} className="rounded-xl border border-cyan-100 p-4">
-                <p className="font-semibold text-sky-950">{t.local_name ?? t.label}</p>
-                <p className="text-xs text-teal-700">{t.label}</p>
-                {t.description && <p className="mt-1 text-sm text-sky-800">{t.description}</p>}
-                {t.number_of_schools != null && <p className="mt-1 text-xs text-sky-600">{t.number_of_schools.toLocaleString('en')} institutions</p>}
+              <li key={`${t.label}-${t.local_name}`} className="rounded-xl border border-line p-4">
+                <p className="font-semibold text-navy-900">{t.local_name ?? t.label}</p>
+                <p className="text-xs text-brand-700">{t.label}</p>
+                {t.description && <p className="mt-1 text-sm text-ink">{t.description}</p>}
+                {t.number_of_schools != null && <p className="mt-1 text-xs text-muted">{t.number_of_schools.toLocaleString('en')} institutions</p>}
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      <p className="text-xs text-sky-600">Sources: national education ministries and statistics offices, World Bank, UNESCO UIS. Figures are being reviewed.</p>
+      <p className="text-xs text-muted">Sources: national education ministries and statistics offices, World Bank, UNESCO UIS. Figures are being reviewed.</p>
     </div>
   );
 }
@@ -190,16 +195,16 @@ async function Country({ params }: { params: Params }) {
 function Stat({ label, value, sub, href }: { label: string; value: string; sub?: string; href?: string }) {
   const body = (
     <>
-      <p className="text-xs font-semibold uppercase tracking-wide text-sky-600">{label}</p>
-      <p className="mt-1 text-xl font-bold text-sky-950">{value}</p>
-      {sub && <p className="text-xs text-sky-600">{sub}</p>}
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 text-xl font-semibold text-navy-900">{value}</p>
+      {sub && <p className="text-xs text-muted">{sub}</p>}
     </>
   );
   return href ? (
-    <Link href={href} className="block rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm hover:border-cyan-300">
+    <Link href={href} className="block card p-4 hover:border-slate-300">
       {body}
     </Link>
   ) : (
-    <div className="rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">{body}</div>
+    <div className="card p-4">{body}</div>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
 import Form from 'next/form';
-import Link from 'next/link';
-import { useEffect, useRef, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import type { Filters, Option } from '@/lib/directory';
 
 interface Props {
@@ -16,19 +16,17 @@ interface Props {
 const fmt = new Intl.NumberFormat('en');
 const withCount = (o: Option) => (o.count !== undefined ? `${o.label} (${fmt.format(o.count)})` : o.label);
 
-const fieldClass =
-  'mt-1 w-full rounded-lg border border-cyan-200 bg-white px-3 py-2 text-sm text-sky-950 shadow-sm outline-none transition focus:border-teal-400 focus:ring-2 focus:ring-cyan-200 disabled:cursor-not-allowed disabled:bg-sky-50 disabled:text-sky-400';
-const labelClass = 'block text-xs font-semibold uppercase tracking-wide text-sky-700';
-
 /**
- * Filter sidebar. A plain GET form (works without JavaScript); with
+ * Search and filters. A plain GET form (works without JavaScript); with
  * JavaScript, dropdowns apply immediately and typing searches after a short
- * pause (instant results). Sort, view and "near me" are kept as hidden fields.
+ * pause. Sort, view and "near me" are kept as hidden fields.
  */
 export function SearchForm({ filters, countries, states, types, management }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLInputElement>(null);
+  const advancedActive = !!(filters.place || filters.management);
+  const [showMore, setShowMore] = useState(advancedActive);
 
   // The form is not re-created on every search (typing would lose focus), so
   // text boxes follow the URL (e.g. "Clear all", Back) only while not in use.
@@ -40,13 +38,13 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
       if (ref.current && document.activeElement !== ref.current) ref.current.value = v;
     }
   }, [filters.q, filters.place]);
+
   const submit = (e: ChangeEvent<HTMLSelectElement | HTMLInputElement>) => e.currentTarget.form?.requestSubmit();
   const submitSoon = (e: ChangeEvent<HTMLInputElement>) => {
     const form = e.currentTarget.form;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => form?.requestSubmit(), 450);
   };
-
   // A new country invalidates the chosen state.
   const changeCountry = (e: ChangeEvent<HTMLSelectElement>) => {
     const state = e.currentTarget.form?.elements.namedItem('state');
@@ -55,111 +53,131 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
   };
 
   return (
-    <Form action="/search" className="space-y-4 rounded-2xl border border-cyan-100 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold text-sky-950">Filters</h2>
-        <Link href="/search" className="text-xs font-medium text-teal-700 hover:underline">
-          Clear all
-        </Link>
-      </div>
-
+    <Form action="/search" role="search" aria-label="Search institutions" className="space-y-3">
       {filters.near && <input type="hidden" name="near" value={`${filters.near.lat},${filters.near.lng}`} />}
       {filters.sort !== (filters.near ? 'nearest' : filters.q ? 'relevance' : 'name') && <input type="hidden" name="sort" value={filters.sort} />}
       {filters.view === 'map' && <input type="hidden" name="view" value="map" />}
 
-      <label className="block">
-        <span className={labelClass}>Name</span>
+      <div className="relative">
+        <label htmlFor="q" className="sr-only">
+          Institution name
+        </label>
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
         <input
+          id="q"
           ref={qRef}
           name="q"
           type="search"
           defaultValue={filters.q}
           onChange={submitSoon}
-          placeholder="School, college or university"
+          placeholder="Search by name, e.g. Stanford, IIT Bombay"
           maxLength={100}
-          className={fieldClass}
+          autoComplete="off"
+          className="input h-11 pl-9 text-[15px]"
         />
-      </label>
+      </div>
 
-      <label className="block">
-        <span className={labelClass}>Country</span>
-        <select name="country" defaultValue={filters.country} onChange={changeCountry} className={fieldClass}>
-          <option value="">All countries</option>
-          {countries.map((o) => (
-            <option key={o.value} value={o.value}>
-              {withCount(o)}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="block">
-        <span className={labelClass}>State / province</span>
-        <select
-          name="state"
-          defaultValue={filters.state}
-          onChange={submit}
-          disabled={!filters.country || states.length === 0}
-          className={fieldClass}
-        >
-          <option value="">{filters.country ? 'All states' : 'Choose a country first'}</option>
-          {states.map((o) => (
-            <option key={o.value} value={o.value}>
-              {withCount(o)}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="block">
-        <span className={labelClass}>City or district</span>
-        <input ref={placeRef} name="place" type="search" defaultValue={filters.place} onChange={submitSoon} placeholder="e.g. Pune, Toronto" maxLength={100} className={fieldClass} />
-      </label>
-
-      <fieldset>
-        <legend className={labelClass}>Type</legend>
-        <div className="mt-1 space-y-1">
-          <TypeRadio value="" label="All types" checked={!filters.type} />
-          {types.map((o) => (
-            <TypeRadio key={o.value} value={o.value} label={withCount(o)} checked={filters.type === o.value} />
-          ))}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label htmlFor="f-country" className="sr-only">
+            Country
+          </label>
+          <select id="f-country" name="country" defaultValue={filters.country} onChange={changeCountry} className="input">
+            <option value="">All countries</option>
+            {countries.map((o) => (
+              <option key={o.value} value={o.value}>
+                {withCount(o)}
+              </option>
+            ))}
+          </select>
         </div>
-      </fieldset>
+        <div>
+          <label htmlFor="f-state" className="sr-only">
+            State or province
+          </label>
+          <select
+            id="f-state"
+            name="state"
+            defaultValue={filters.state}
+            onChange={submit}
+            disabled={!filters.country || states.length === 0}
+            className="input"
+            title={filters.country ? undefined : 'Choose a country first'}
+          >
+            <option value="">{filters.country ? 'All states / provinces' : 'State (choose country)'}</option>
+            {states.map((o) => (
+              <option key={o.value} value={o.value}>
+                {withCount(o)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-span-2">
+          <label htmlFor="f-type" className="sr-only">
+            Institution type
+          </label>
+          <select id="f-type" name="type" defaultValue={filters.type} onChange={submit} className="input">
+            <option value="">All types</option>
+            {types.map((o) => (
+              <option key={o.value} value={o.value}>
+                {withCount(o)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
 
-      <label className="block">
-        <span className={labelClass}>Management</span>
-        <select name="management" defaultValue={filters.management} onChange={submit} className={fieldClass}>
-          <option value="">Any</option>
-          {management.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowMore((v) => !v)}
+          aria-expanded={showMore}
+          aria-controls="more-filters"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700 hover:text-brand-600"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          {showMore ? 'Fewer filters' : 'More filters'}
+          {advancedActive && !showMore && <span className="rounded-full bg-brand-600 px-1.5 text-xs text-white">on</span>}
+        </button>
+        <div id="more-filters" hidden={!showMore} className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div>
+            <label htmlFor="f-place" className="label">
+              City or district
+            </label>
+            <input
+              id="f-place"
+              ref={placeRef}
+              name="place"
+              type="search"
+              defaultValue={filters.place}
+              onChange={submitSoon}
+              placeholder="e.g. Pune, Toronto"
+              maxLength={100}
+              className="input"
+            />
+          </div>
+          <div>
+            <label htmlFor="f-management" className="label">
+              Management
+            </label>
+            <select id="f-management" name="management" defaultValue={filters.management} onChange={submit} className="input">
+              <option value="">Any</option>
+              {management.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
 
-      <button
-        type="submit"
-        className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-teal-500 px-4 py-2.5 font-semibold text-white shadow-sm transition hover:from-cyan-600 hover:to-teal-600"
-      >
-        Search
-      </button>
+      {/* Without JavaScript the form still works with this button. */}
+      <noscript>
+        <button type="submit" className="btn-primary w-full">
+          Search
+        </button>
+      </noscript>
     </Form>
-  );
-}
-
-function TypeRadio({ value, label, checked }: { value: string; label: string; checked: boolean }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-sky-900 hover:bg-cyan-50 has-[:checked]:bg-cyan-50 has-[:checked]:font-medium has-[:checked]:text-teal-800">
-      <input
-        type="radio"
-        name="type"
-        value={value}
-        defaultChecked={checked}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className="accent-teal-600"
-      />
-      {label}
-    </label>
   );
 }

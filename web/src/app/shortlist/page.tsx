@@ -12,8 +12,8 @@ export default function ShortlistPage() {
   return (
     <main className="mx-auto w-full max-w-5xl space-y-8 px-4 py-8">
       <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-sky-950">My shortlist</h1>
-        <p className="text-sky-700">Saved in this browser only. No account needed.</p>
+        <h1 className="text-3xl font-semibold tracking-tight text-navy-900">My shortlist</h1>
+        <p className="text-ink">Saved in this browser only. No account needed.</p>
       </header>
       <ShortlistView />
       <RecentlyViewed />

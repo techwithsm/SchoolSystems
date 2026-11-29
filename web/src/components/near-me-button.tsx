@@ -2,12 +2,13 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { LocateFixed } from 'lucide-react';
 
 /**
  * Asks the browser for the visitor's location (with their permission) and
  * opens the search sorted by distance. The location stays in the URL only.
  */
-export function NearMeButton({ baseParams = '', label = '📍 Near me', className }: { baseParams?: string; label?: string; className?: string }) {
+export function NearMeButton({ baseParams = '', label = 'Near me', className }: { baseParams?: string; label?: string; className?: string }) {
   const router = useRouter();
   const [state, setState] = useState<'idle' | 'locating' | 'denied'>('idle');
 
@@ -35,10 +36,11 @@ export function NearMeButton({ baseParams = '', label = '📍 Near me', classNam
       title={state === 'denied' ? 'Location is not available or was not allowed' : 'Show institutions near you'}
       className={
         className ??
-        'inline-flex items-center gap-1 rounded-full border border-cyan-200 bg-white px-3 py-1.5 text-sm font-medium text-teal-800 shadow-sm hover:border-teal-400 disabled:opacity-60'
+        'inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink transition hover:bg-subtle disabled:opacity-60'
       }
     >
-      {state === 'locating' ? 'Finding you…' : state === 'denied' ? '📍 Location unavailable' : label}
+      <LocateFixed className="h-4 w-4 text-brand-600" aria-hidden />
+      {state === 'locating' ? 'Finding you…' : state === 'denied' ? 'Location unavailable' : label}
     </button>
   );
 }

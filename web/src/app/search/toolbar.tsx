@@ -6,15 +6,15 @@ import { useRouter } from 'next/navigation';
 export function SortSelect({ value, options }: { value: string; options: { value: string; label: string; href: string }[] }) {
   const router = useRouter();
   return (
-    <label className="flex items-center gap-2 text-sm text-sky-800">
-      <span className="hidden sm:inline">Sort</span>
+    <label className="flex items-center gap-2 text-sm text-muted">
+      <span className="hidden sm:inline">Sort by</span>
       <select
         value={value}
         onChange={(e) => {
           const o = options.find((x) => x.value === e.target.value);
           if (o) router.push(o.href, { scroll: false });
         }}
-        className="rounded-lg border border-cyan-200 bg-white px-2 py-1.5 text-sm text-sky-950 shadow-sm outline-none focus:border-teal-400 focus:ring-2 focus:ring-cyan-100"
+        className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm font-medium text-ink outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-50"
         aria-label="Sort results"
       >
         {options.map((o) => (
