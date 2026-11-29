@@ -7,9 +7,9 @@ import { BarList } from '@/components/bar-list';
 import { EducationTimeline } from '@/components/education-timeline';
 import { SkeletonBlock } from '@/components/skeletons';
 import { SuggestBox } from '@/components/suggest-box';
-import { List, Map as MapIcon } from 'lucide-react';
+import { Info, List, Map as MapIcon } from 'lucide-react';
+import { CountryMark } from '@/components/country-mark';
 import { getCountryDetail, getCountryOverviews, getFacets } from '@/lib/directory';
-import { flag } from '@/lib/flags';
 
 type Params = PageProps<'/countries/[iso2]'>['params'];
 
@@ -44,6 +44,11 @@ async function Country({ params }: { params: Params }) {
   const c = detail.overview;
   const rows = facets.filter((r) => r.country_iso2 === iso2);
   const total = rows.reduce((n, r) => n + r.institutions, 0);
+  const universities = rows.filter((r) => r.school_type_code === 'higher_ed_university').reduce((n, r) => n + r.institutions, 0);
+  const statCount =
+    1 +
+    (universities > 0 ? 1 : 0) +
+    [c.compulsory_years, c.public_spending_pct_gdp, c.private_enrollment_pct, c.academic_year_start_month].filter((v) => v != null && v !== 0).length;
 
   const byState = new Map<string, { label: string; value: number; code: string }>();
   const byType = new Map<string, { label: string; value: number; code: string }>();
@@ -69,10 +74,8 @@ async function Country({ params }: { params: Params }) {
           <span aria-hidden> / </span>
           <span className="text-white/90">{c.name}</span>
         </nav>
-        <div className="mt-3 flex items-center gap-4">
-          <span aria-hidden className="text-6xl leading-none">
-            {flag(iso2)}
-          </span>
+        <div className="mt-4 flex items-center gap-4">
+          <CountryMark iso2={iso2} size="lg" tone="dark" />
           <div>
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Education in {c.name}</h1>
             <p className="text-white/70">{c.region_name ?? c.continent_name}</p>
@@ -83,24 +86,32 @@ async function Country({ params }: { params: Params }) {
         </div>
       </header>
 
-      {/* Key numbers */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Institutions listed" value={total.toLocaleString('en')} href={`/search?country=${iso2}`} />
-        <Stat
-          label="Compulsory education"
-          value={c.compulsory_start_age != null && c.compulsory_end_age != null ? `Ages ${c.compulsory_start_age}–${c.compulsory_end_age}` : c.compulsory_years != null ? `${c.compulsory_years} years` : '—'}
-          sub={c.compulsory_years != null ? `${c.compulsory_years} years` : undefined}
-        />
-        <Stat
-          label="Public spending on education"
-          value={c.public_spending_pct_gdp != null ? `${Number(c.public_spending_pct_gdp).toFixed(1)}% of GDP` : '—'}
-          sub={c.public_spending_year ? `World Bank, ${c.public_spending_year}` : undefined}
-        />
-        <Stat
-          label="School year starts"
-          value={c.academic_year_start_month ? MONTHS[c.academic_year_start_month - 1] : '—'}
-          sub={c.private_enrollment_pct != null ? `${Number(c.private_enrollment_pct).toFixed(1)}% private primary pupils` : undefined}
-        />
+      {/* Key numbers: only figures we have */}
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Institutions listed" value={total.toLocaleString('en')} sub="Browse all" href={`/search?country=${iso2}`} wide={statCount % 2 === 1} />
+        {universities > 0 && <Stat label="Universities" value={universities.toLocaleString('en')} href={`/search?country=${iso2}&type=higher_ed_university`} sub="Browse" />}
+        {c.compulsory_years != null && (
+          <Stat
+            label="Compulsory education"
+            value={`${c.compulsory_years} years`}
+            sub={c.compulsory_start_age != null && c.compulsory_end_age != null ? `Ages ${c.compulsory_start_age}–${c.compulsory_end_age}` : undefined}
+          />
+        )}
+        {c.public_spending_pct_gdp != null && (
+          <Stat
+            label="Public spending on education"
+            value={`${Number(c.public_spending_pct_gdp).toFixed(1)}% of GDP`}
+            sub={c.public_spending_year ? `World Bank, ${c.public_spending_year}` : undefined}
+          />
+        )}
+        {c.private_enrollment_pct != null && (
+          <Stat
+            label="Primary pupils in private schools"
+            value={`${Number(c.private_enrollment_pct).toFixed(1)}%`}
+            sub={c.private_enrollment_year ? String(c.private_enrollment_year) : undefined}
+          />
+        )}
+        {c.academic_year_start_month && <Stat label="School year starts" value={MONTHS[c.academic_year_start_month - 1]} />}
       </section>
 
       {detail.profileText && (
@@ -139,9 +150,15 @@ async function Country({ params }: { params: Params }) {
             </ul>
           </>
         ) : (
-          <p className="text-sm text-ink">
-            The detailed education-system profile for {c.name} is being researched.
-            {c.compulsory_years != null && ` Compulsory education lasts ${c.compulsory_years} years.`}
+          <p className="mt-2 flex items-start gap-2 text-sm text-muted">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden />
+            <span>
+              The stage-by-stage profile for {c.name} is not yet researched; we only publish stages backed by an official source.{' '}
+              <Link href={`/education-systems?c=${iso2}`} className="link">
+                Compare {c.name} with other countries
+              </Link>
+              .
+            </span>
           </p>
         )}
         {detail.compulsoryNotes && <p className="mt-4 rounded-lg bg-subtle p-3 text-sm text-ink">{detail.compulsoryNotes}</p>}
@@ -149,14 +166,14 @@ async function Country({ params }: { params: Params }) {
 
       {/* Institutions charts */}
       {total > 0 && (
-        <section className="grid gap-6 lg:grid-cols-2">
-          <div className="card p-6">
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="card min-w-0 p-6">
             <h2 className="mb-3 section-title">Institutions by state / region</h2>
             <BarList rows={[...byState.values()].map((s) => ({ label: s.label, value: s.value, href: `/search?country=${iso2}&state=${s.code}` }))} max={12} />
           </div>
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="card p-6">
-              <h2 className="mb-3 section-title">By type</h2>
+              <h2 className="mb-3 section-title">Institutions by type</h2>
               <BarList rows={[...byType.values()].map((t) => ({ label: t.label, value: t.value, href: `/search?country=${iso2}&type=${t.code}` }))} />
             </div>
             <div className="flex flex-wrap gap-2">
@@ -192,19 +209,19 @@ async function Country({ params }: { params: Params }) {
   );
 }
 
-function Stat({ label, value, sub, href }: { label: string; value: string; sub?: string; href?: string }) {
+function Stat({ label, value, sub, href, wide = false }: { label: string; value: string; sub?: string; href?: string; wide?: boolean }) {
   const body = (
     <>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-navy-900">{value}</p>
-      {sub && <p className="text-xs text-muted">{sub}</p>}
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1.5 text-2xl font-semibold tracking-tight text-navy-900">{value}</p>
+      {sub && <p className={`mt-0.5 text-xs ${href ? 'font-medium text-brand-700' : 'text-muted'}`}>{sub}</p>}
     </>
   );
   return href ? (
-    <Link href={href} className="block card p-4 hover:border-slate-300">
+    <Link href={href} className={`card-interactive block p-4 sm:p-5 ${wide ? 'col-span-2 lg:col-span-1' : ''}`}>
       {body}
     </Link>
   ) : (
-    <div className="card p-4">{body}</div>
+    <div className="card p-4 sm:p-5">{body}</div>
   );
 }

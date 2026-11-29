@@ -53,7 +53,23 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
   };
 
   return (
-    <Form action="/search" role="search" aria-label="Search institutions" className="space-y-3">
+    <Form
+      action="/search"
+      role="search"
+      aria-label="Search institutions"
+      className="space-y-3"
+      onSubmit={(e) => {
+        // Leave empty fields out of the URL (/search?country=IN, not ?q=&country=IN&place=).
+        const off: (HTMLInputElement | HTMLSelectElement)[] = [];
+        for (const el of Array.from(e.currentTarget.elements)) {
+          if ((el instanceof HTMLInputElement || el instanceof HTMLSelectElement) && el.name && !el.value && !el.disabled) {
+            el.disabled = true;
+            off.push(el);
+          }
+        }
+        setTimeout(() => off.forEach((el) => (el.disabled = false)), 0);
+      }}
+    >
       {filters.near && <input type="hidden" name="near" value={`${filters.near.lat},${filters.near.lng}`} />}
       {filters.sort !== (filters.near ? 'nearest' : filters.q ? 'relevance' : 'name') && <input type="hidden" name="sort" value={filters.sort} />}
       {filters.view === 'map' && <input type="hidden" name="view" value="map" />}
@@ -104,7 +120,7 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
             className="input"
             title={filters.country ? undefined : 'Choose a country first'}
           >
-            <option value="">{filters.country ? 'All states / provinces' : 'State (choose country)'}</option>
+            <option value="">{filters.country ? 'All states / provinces' : 'State / province'}</option>
             {states.map((o) => (
               <option key={o.value} value={o.value}>
                 {withCount(o)}

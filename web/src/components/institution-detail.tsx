@@ -60,6 +60,18 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
   ];
   const known = details.filter(([, v]) => v).length;
 
+  const facts = [
+    { icon: Building2, label: 'Type', value: d.local_type ?? d.school_type_label },
+    { icon: Landmark, label: 'Management', value: d.management_label },
+    { icon: CalendarDays, label: 'Established', value: d.year_established ? String(d.year_established) : null },
+    {
+      icon: Users,
+      label: 'Students',
+      value: d.enrollment !== null ? `${d.enrollment.toLocaleString('en')}${d.enrollment_year ? ` (${d.enrollment_year})` : ''}` : null,
+    },
+    { icon: MapPin, label: 'Area', value: d.locality_type_code ? LOCALITY[d.locality_type_code] : null },
+  ].filter((f): f is { icon: typeof Building2; label: string; value: string } => !!f.value);
+
   const sections = [
     { id: 'overview', label: 'Overview' },
     { id: 'contact', label: 'Contact & location' },
@@ -144,26 +156,17 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
         </nav>
       </header>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
           {/* Overview */}
           <Section id="overview" title="Overview">
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Fact icon={Building2} label="Type" value={d.local_type ?? d.school_type_label} />
-              <Fact icon={Landmark} label="Management" value={d.management_label} />
-              <Fact icon={CalendarDays} label="Established" value={d.year_established ? String(d.year_established) : null} />
-              {d.enrollment !== null ? (
-                <Fact
-                  icon={Users}
-                  label="Students"
-                  value={`${d.enrollment.toLocaleString('en')}${d.enrollment_year ? ` (${d.enrollment_year})` : ''}`}
-                />
-              ) : (
-                <Fact icon={MapPin} label="Area" value={d.locality_type_code ? LOCALITY[d.locality_type_code] : null} />
-              )}
+              {facts.map((f) => (
+                <Fact key={f.label} icon={f.icon} label={f.label} value={f.value} />
+              ))}
             </dl>
             <p className="mt-4 text-sm leading-relaxed text-muted">
-              {d.name} is {/^[aeiou]/i.test(d.local_type ?? d.school_type_label) ? 'an' : 'a'}{' '}
+              {d.name} is {article(d.local_type ?? d.school_type_label)}{' '}
               {(d.local_type ?? d.school_type_label).toLowerCase()}
               {place ? ` in ${place}` : ''}
               {d.year_established ? `, established in ${d.year_established}` : ''}
@@ -174,7 +177,7 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
 
           {/* Contact & location */}
           <Section id="contact" title="Contact & location">
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className={`grid gap-5 ${hasPoint ? 'md:grid-cols-2' : ''}`}>
               <dl className="space-y-3 text-sm">
                 <Row icon={MapPin} label="Address">
                   {address ? (
@@ -219,9 +222,10 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
               {hasPoint ? (
                 <MiniMap lat={d.latitude!} lng={d.longitude!} label={d.name} colour={style.hex} />
               ) : (
-                <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-line bg-subtle p-4 text-center text-sm text-muted">
-                  No map location on record.
-                </div>
+                <p className="flex items-center gap-2 border-t border-line pt-4 text-sm text-muted">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden />
+                  No map location on record yet; Directions searches by name and address.
+                </p>
               )}
             </div>
           </Section>
@@ -306,7 +310,9 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
               </div>
               {d.external_id && (
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Official ID</dt>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    {/wikidata/i.test(d.external_id_scheme ?? '') ? 'Wikidata ID' : 'Official ID'}
+                  </dt>
                   <dd className="mt-1 font-mono text-xs text-ink">{`${d.external_id_scheme ?? ''} ${d.external_id}`.trim()}</dd>
                 </div>
               )}
@@ -363,7 +369,7 @@ function Fact({ icon: Icon, label, value }: { icon: React.ComponentType<{ classN
         <Icon className="h-3.5 w-3.5" aria-hidden />
         {label}
       </dt>
-      <dd className={`mt-1 text-sm font-semibold ${value ? 'text-ink' : 'font-normal text-slate-400'}`}>{value || 'Not available'}</dd>
+      <dd className={`mt-1 text-sm font-semibold ${value ? 'text-ink' : 'font-normal text-muted'}`}>{value || 'Not available'}</dd>
     </div>
   );
 }
@@ -402,9 +408,9 @@ function Related({
   return (
     <div>
       <h3 className="mb-2 text-sm font-semibold text-ink">{title}</h3>
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {items.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} className="min-w-0">
             <Link href={hrefFor(r.id, r.name)} className="flex items-center gap-3 rounded-lg border border-line p-3 text-sm transition hover:border-slate-300 hover:bg-subtle">
               <span className={`h-2 w-2 shrink-0 rounded-full ${typeStyle(r.school_type_code).dot}`} aria-hidden />
               <span className="min-w-0 flex-1">
@@ -421,4 +427,9 @@ function Related({
       </ul>
     </div>
   );
+}
+
+/** 'a' or 'an' before a type label ('a university', 'an engineering school'). */
+function article(label: string): string {
+  return /^(uni|eu|one|use|usa)/i.test(label) ? 'a' : /^[aeiou]/i.test(label) ? 'an' : 'a';
 }

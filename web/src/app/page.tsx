@@ -22,7 +22,7 @@ import { RecentlyViewed } from '@/components/recently-viewed';
 import { SkeletonBlock } from '@/components/skeletons';
 import { SuggestBox } from '@/components/suggest-box';
 import { getCountryOverviews, getSiteStats, type CountryOverview, type SiteStats } from '@/lib/directory';
-import { flag } from '@/lib/flags';
+import { CountryMark } from '@/components/country-mark';
 
 const EXPLORE = [
   { icon: Landmark, label: 'Universities', href: '/search?type=higher_ed_university' },
@@ -204,9 +204,7 @@ async function Countries() {
         {s.countries.map((c) => (
           <li key={c.iso2}>
             <Link href={`/countries/${c.iso2.toLowerCase()}`} className="card-interactive group flex items-center gap-4 p-5">
-              <span aria-hidden className="text-4xl leading-none">
-                {flag(c.iso2)}
-              </span>
+              <CountryMark iso2={c.iso2} />
               <span className="min-w-0">
                 <span className="block font-semibold text-navy-900">{c.name}</span>
                 <span className="block text-sm text-muted">

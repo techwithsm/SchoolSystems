@@ -5,7 +5,7 @@ import { connection } from 'next/server';
 import { ArrowRight, GitCompareArrows } from 'lucide-react';
 import { SkeletonBlock } from '@/components/skeletons';
 import { getCountryOverviews, getSiteStats } from '@/lib/directory';
-import { flag } from '@/lib/flags';
+import { CountryMark } from '@/components/country-mark';
 
 export const metadata: Metadata = {
   title: 'Explore countries',
@@ -53,9 +53,7 @@ async function Grid() {
             <li key={c.iso2}>
               <Link href={`/countries/${c.iso2.toLowerCase()}`} className="card-interactive group flex h-full flex-col p-5">
                 <div className="flex items-center gap-3">
-                  <span aria-hidden className="text-4xl leading-none">
-                    {flag(c.iso2)}
-                  </span>
+                  <CountryMark iso2={c.iso2} />
                   <span className="min-w-0">
                     <span className="block text-lg font-semibold text-navy-900">{c.name}</span>
                     <span className="block text-xs text-muted">{c.region_name ?? c.continent_name}</span>
@@ -88,7 +86,7 @@ function Mini({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="bg-white px-2 py-2.5">
       <dt className="text-[11px] font-medium text-muted">{label}</dt>
-      <dd className={`mt-0.5 text-sm font-semibold ${value ? 'text-ink' : 'text-slate-400'}`}>{value ?? '–'}</dd>
+      <dd className={`mt-0.5 text-sm font-semibold ${value ? 'text-ink' : 'text-muted'}`}>{value ?? '–'}</dd>
     </div>
   );
 }

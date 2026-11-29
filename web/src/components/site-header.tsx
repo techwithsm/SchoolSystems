@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BookOpen, Compass, Globe2, GraduationCap, Menu, Star, X } from 'lucide-react';
+import { BookOpen, Bookmark, Compass, Globe2, GraduationCap, Menu, X } from 'lucide-react';
 import { useShortlist } from './shortlist';
 
 const NAV = [
@@ -75,7 +75,7 @@ function HeaderView({ pathname }: { pathname: string }) {
               shortlistActive ? 'border-brand-500 bg-white/10 text-white' : 'border-white/15 text-white/85 hover:bg-white/5'
             }`}
           >
-            <Star className="h-4 w-4" aria-hidden />
+            <Bookmark className="h-4 w-4" aria-hidden />
             My Shortlist
             {items.length > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{items.length}</span>}
           </Link>
@@ -95,7 +95,7 @@ function HeaderView({ pathname }: { pathname: string }) {
       {open && (
         <nav id="mobile-nav" aria-label="Main" className="border-t border-white/10 bg-navy-950 px-4 pb-4 md:hidden">
           <ul className="space-y-1 pt-2">
-            {[...NAV, { href: '/shortlist', label: `My Shortlist${items.length ? ` (${items.length})` : ''}`, icon: Star, match: (p: string) => p.startsWith('/shortlist') }].map(
+            {[...NAV, { href: '/shortlist', label: `My Shortlist${items.length ? ` (${items.length})` : ''}`, icon: Bookmark, match: (p: string) => p.startsWith('/shortlist') }].map(
               (n) => {
                 const active = n.match(pathname);
                 const Icon = n.icon;

@@ -22,7 +22,7 @@ interface Item {
 export function SuggestBox({
   defaultValue = '',
   size = 'md',
-  placeholder = 'Search 40,000+ schools, colleges and universities',
+  placeholder = 'Search by institution name',
   autoFocus = false,
   extraParams,
 }: {
@@ -114,7 +114,7 @@ export function SuggestBox({
           aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
           autoComplete="off"
           maxLength={100}
-          className={`min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-slate-400 ${big ? 'py-2 text-lg' : 'py-1.5 text-sm'}`}
+          className={`min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-slate-500 ${big ? 'py-2 text-lg' : 'py-1.5 text-sm'}`}
         />
         <button
           type="submit"

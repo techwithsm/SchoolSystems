@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
+import { GitCompareArrows } from 'lucide-react';
 import { InstitutionLogo } from '@/components/institution-logo';
 import { SkeletonBlock } from '@/components/skeletons';
 import { typeStyle } from '@/components/type-style';
@@ -18,7 +19,7 @@ export default function ComparePage({ searchParams }: PageProps<'/compare'>) {
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
       <header>
         <h1 className="text-3xl font-semibold tracking-tight text-navy-900">Compare institutions</h1>
-        <p className="text-ink">
+        <p className="mt-2 text-muted">
           Up to 3 side by side. Save institutions with the bookmark button, then compare them from your{' '}
           <Link href="/shortlist" className="link">
             shortlist
@@ -61,13 +62,30 @@ async function Table({ searchParams }: { searchParams: PageProps<'/compare'>['se
   const items = (await getInstitutionsByIds(raw.split(','))).slice(0, 3);
   if (items.length < 2) {
     return (
-      <p className="card p-6 text-ink">
-        Choose at least two institutions to compare. Save them with the bookmark button on any result or profile, then open your{' '}
-        <Link href="/shortlist" className="link">
-          shortlist
-        </Link>
-        .
-      </p>
+      <div className="card flex flex-col items-center px-6 py-12 text-center">
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-brand-50 text-brand-700">
+          <GitCompareArrows className="h-6 w-6" aria-hidden />
+        </span>
+        <h2 className="mt-4 text-lg font-semibold text-navy-900">Pick two or three institutions to compare</h2>
+        <ol className="mt-4 space-y-2 text-left text-sm text-muted">
+          <li className="flex gap-2">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-subtle text-xs font-semibold text-ink">1</span>
+            Find institutions in Discover and save them with the bookmark button.
+          </li>
+          <li className="flex gap-2">
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-subtle text-xs font-semibold text-ink">2</span>
+            Open My Shortlist, tick the ones you want and choose Compare.
+          </li>
+        </ol>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <Link href="/search" className="btn-primary">
+            Go to Discover
+          </Link>
+          <Link href="/shortlist" className="btn-secondary">
+            My Shortlist
+          </Link>
+        </div>
+      </div>
     );
   }
 

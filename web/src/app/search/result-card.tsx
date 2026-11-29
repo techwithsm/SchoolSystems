@@ -42,85 +42,86 @@ export function ResultCard({ row }: { row: InstitutionRow & { verification_statu
       }`}
     >
       <div className="flex gap-3">
-        <InstitutionLogo name={row.name} website={row.website} typeCode={row.school_type_code} size={44} />
+        <InstitutionLogo name={row.name} website={row.website} typeCode={row.school_type_code} size={40} />
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold leading-snug text-navy-900">
+          <h3 className="pr-9 font-semibold leading-snug text-navy-900">
             <button
               type="button"
               onClick={() => select(selected ? null : row.id, 'list')}
               aria-pressed={selected}
-              className="text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none group-has-[:focus-visible]:underline"
+              aria-label={`${row.name}: ${selected ? 'deselect' : 'show on map'}`}
+              className="line-clamp-2 text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none group-has-[:focus-visible]:underline"
             >
               {row.name}
             </button>
           </h3>
           {place && (
-            <p className="mt-1 flex items-start gap-1 text-sm text-muted">
+            <p className="mt-0.5 flex items-start gap-1 text-sm text-muted">
               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span>
+              <span className="line-clamp-1">
                 {place}
                 {row.distance_km != null && (
-                  <span className="ml-1 font-medium text-brand-700">· {row.distance_km < 1 ? '<1' : Math.round(row.distance_km)} km away</span>
+                  <span className="ml-1 font-medium text-brand-700">· {row.distance_km < 1 ? '<1' : Math.round(row.distance_km)} km</span>
                 )}
               </span>
             </p>
           )}
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            {facts.length > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-subtle px-2 py-0.5 text-xs font-medium text-ink">
+                <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
+                {facts[0]}
+              </span>
+            )}
+            {facts.slice(1).map((f) => (
+              <span key={f} className="tag">
+                {f}
+              </span>
+            ))}
+            {row.verification_status === 'verified' && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-verified">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Verified
+              </span>
+            )}
+          </div>
+
+          <div className="relative z-10 mt-3 flex items-center gap-3 text-sm">
+            <Link href={profile} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:text-brand-600 hover:underline">
+              View profile <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+            {hasLocation && (
+              <button
+                type="button"
+                onClick={() => {
+                  select(row.id, 'list');
+                  setMobileView('map');
+                }}
+                className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink lg:hidden"
+              >
+                <MapIcon className="h-3.5 w-3.5" aria-hidden /> On map
+              </button>
+            )}
+            <span className="ml-auto flex items-center gap-2 text-muted">
+              {row.website && (
+                <span title="Website on record">
+                  <Globe className="h-3.5 w-3.5" aria-hidden />
+                  <span className="sr-only">Website on record</span>
+                </span>
+              )}
+              {row.phone && (
+                <span title="Phone on record">
+                  <Phone className="h-3.5 w-3.5" aria-hidden />
+                  <span className="sr-only">Phone on record</span>
+                </span>
+              )}
+            </span>
+          </div>
         </div>
       </div>
-
-      {facts.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-subtle px-2 py-0.5 text-xs font-medium text-ink">
-            <span className={`h-2 w-2 rounded-full ${style.dot}`} aria-hidden />
-            {facts[0]}
-          </span>
-          {facts.slice(1).map((f) => (
-            <span key={f} className="tag">
-              {f}
-            </span>
-          ))}
-          {row.verification_status === 'verified' && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-verified">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Verified
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="relative z-10 mt-3 flex items-center gap-2 border-t border-line pt-3">
-        <span className="flex items-center gap-2 text-muted">
-          {row.website && (
-            <span title="Website on record">
-              <Globe className="h-4 w-4" aria-hidden />
-              <span className="sr-only">Website on record</span>
-            </span>
-          )}
-          {row.phone && (
-            <span title="Phone on record">
-              <Phone className="h-4 w-4" aria-hidden />
-              <span className="sr-only">Phone on record</span>
-            </span>
-          )}
-        </span>
-        <span className="ml-auto flex items-center gap-2">
-          {hasLocation && (
-            <button
-              type="button"
-              onClick={() => {
-                select(row.id, 'list');
-                setMobileView('map');
-              }}
-              className="btn-ghost btn-sm lg:hidden"
-            >
-              <MapIcon className="h-3.5 w-3.5" aria-hidden /> Map
-            </button>
-          )}
-          <ShortlistButton compact item={{ id: row.id, name: row.name, place }} />
-          <Link href={profile} className="btn-secondary btn-sm">
-            Profile <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-          </Link>
-        </span>
-      </div>
+      <span className="absolute right-3 top-3 z-10">
+        <ShortlistButton compact item={{ id: row.id, name: row.name, place }} />
+      </span>
     </article>
   );
 }

@@ -201,7 +201,7 @@ export function InstitutionsMap({
         <div className="absolute inset-0 z-[500] grid place-items-center bg-white/60 text-sm text-muted">
           <p className="card px-4 py-3">
             {status === 'loading' && 'Loading map…'}
-            {status === 'empty' && 'None of these institutions has a map location yet.'}
+            {status === 'empty' && 'No institutions with a map location match this search.'}
             {status === 'error' && 'The map is not available right now.'}
           </p>
         </div>

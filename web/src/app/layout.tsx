@@ -68,7 +68,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <p className="text-xs leading-relaxed">
                 Ministries of education (AISHE, SEP), NCES IPEDS, World Bank, UNESCO UIS, Wikidata (CC0). Maps © OpenStreetMap contributors.
               </p>
-              <Link href="/admin" className="mt-3 inline-block text-xs text-slate-400 hover:text-muted">
+              <Link href="/admin" className="mt-3 inline-block text-xs text-muted hover:text-ink">
                 Administrator sign-in
               </Link>
             </div>
