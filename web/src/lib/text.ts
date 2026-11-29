@@ -3,6 +3,17 @@
  * Kept free of heavy dependencies so client components can import them.
  */
 
+/**
+ * Character from an HTML numeric entity (&#233; or &#xE9;). Web pages can
+ * contain malformed codes (e.g. &#43173011324431;): those become a space
+ * instead of throwing.
+ */
+export function safeCodePoint(code: number): string {
+  return Number.isInteger(code) && code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    ? String.fromCodePoint(code)
+    : ' ';
+}
+
 /** 'Tatyasaheb Kore Institute (TKIET)' -> 'tatyasaheb-kore-institute-tkiet' (for readable URLs). */
 export function slugify(text: string): string {
   return text

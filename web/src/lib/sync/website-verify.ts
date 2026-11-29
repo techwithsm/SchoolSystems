@@ -1,3 +1,4 @@
+import { safeCodePoint } from '@/lib/text';
 /**
  * Is this web page really the institution's website?
  *   - softError: an error/parking page served with HTTP 200
@@ -32,8 +33,8 @@ function textOf(html: string): { title: string; head: string; body: string } {
 
 function decodeEntities(s: string): string {
   return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => safeCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => safeCodePoint(parseInt(n, 16)))
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#039;|&apos;/g, "'")

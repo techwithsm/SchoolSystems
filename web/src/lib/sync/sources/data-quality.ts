@@ -251,7 +251,7 @@ export const websiteCheckSource: SyncSource = {
       return;
     }
     const staleBefore = new Date(Date.now() - RECHECK_DAYS * 86_400_000).toISOString();
-    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0, emails: 0 };
+    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0, emails: 0, errors: 0 };
 
     while (Date.now() - started < budget) {
       const { data, error } = await ctx.db
@@ -269,7 +269,23 @@ export const websiteCheckSource: SyncSource = {
       await mapLimit(rows, CONCURRENCY, async (row) => {
         if (Date.now() - started > budget + 30_000) return; // hard stop for slow stragglers
         tally.checked++;
+        try {
+          await checkOne(row);
+        } catch (err) {
+          // One unreadable site must never stop the whole run: note it, mark
+          // it as checked (so the next run moves on) and keep its old status.
+          tally.errors++;
+          if (tally.errors <= 5) ctx.warn(`Could not check ${row.name}: ${err instanceof Error ? err.message : String(err)}`);
+          if (!ctx.dryRun) {
+            await ctx.db.schema('edu').from('schools').update({ website_checked_at: new Date().toISOString() }).eq('id', row.id);
+          }
+        }
+      });
 
+      if (ctx.dryRun) break; // nothing was saved, so the same rows would come back
+    }
+
+    async function checkOne(row: CheckRow) {
         let v: Verdict = row.website
           ? await verifySourceWebsite(row)
           : { status: null, http: null, url: null, foundBy: null, html: null };
@@ -314,9 +330,6 @@ export const websiteCheckSource: SyncSource = {
           if (upErr) ctx.warn(`Could not save check for ${row.name}: ${upErr.message}`);
         }
         ctx.count('edu.schools', 'updated');
-      });
-
-      if (ctx.dryRun) break; // nothing was saved, so the same rows would come back
     }
 
     const { count: remaining } = await ctx.db

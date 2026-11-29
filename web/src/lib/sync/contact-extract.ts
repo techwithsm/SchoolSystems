@@ -1,3 +1,4 @@
+import { safeCodePoint } from '@/lib/text';
 import { findPhoneNumbersInText, type CountryCode } from 'libphonenumber-js';
 import { cleanPhoneNumber } from './cleanse';
 
@@ -25,7 +26,7 @@ function visibleText(html: string): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;|&#160;/gi, ' ')
     .replace(/&amp;/gi, '&')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#(\d+);/g, (_, n) => safeCodePoint(Number(n)))
     .replace(/\s+/g, ' ');
 }
 
