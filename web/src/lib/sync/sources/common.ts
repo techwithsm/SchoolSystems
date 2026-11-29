@@ -92,6 +92,26 @@ export async function writeInstitutionRows(ctx: SyncContext, rows: Row[], scope:
   const { rows: clean, dropped } = standardizeAll(rows);
   if (dropped) ctx.warn(`${dropped} records skipped: no usable name (e.g. only digits or punctuation).`);
 
+  // Address parts read from an institution's website are kept when the source
+  // has nothing for them (a source never blanks them out).
+  const ids = clean.map((r) => String(r.id));
+  const fromWebsite = new Map<string, Row>();
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await ctx.db
+      .schema('edu')
+      .from('schools')
+      .select('id, address_line, postal_code, district, subdivision_code, address_source')
+      .in('id', ids.slice(i, i + 150))
+      .eq('address_source', 'website');
+    if (error) break; // column not there yet (migration 13): nothing to keep
+    for (const r of data ?? []) fromWebsite.set(String(r.id), r as Row);
+  }
+  for (const r of clean) {
+    const kept = fromWebsite.get(String(r.id));
+    if (!kept) continue;
+    for (const f of ['address_line', 'postal_code', 'district', 'subdivision_code', 'address_source']) r[f] = r[f] ?? kept[f];
+  }
+
   const rank = (r: Row) => (r.school_type_code === 'higher_ed_university' ? 0 : 1);
   const CONTACT = new Set(['phone', 'phone_source', 'email', 'email_source']);
   const withoutContacts = clean.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !CONTACT.has(k))));

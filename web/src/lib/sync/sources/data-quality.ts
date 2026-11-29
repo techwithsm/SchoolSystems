@@ -1,5 +1,5 @@
 import { standardizeInstitution } from '../cleanse';
-import { extractContacts, findContactPage, type Contacts } from '../contact-extract';
+import { extractAddress, extractContacts, findContactPage, type AddressParts, type Contacts, type Subdivision } from '../contact-extract';
 import { candidateDomains, isSoftError, mentionsInstitution } from '../website-verify';
 import type { Row, SyncContext, SyncSource } from '../types';
 import { mapLimit } from './common';
@@ -170,23 +170,59 @@ function robotsAllowsHomepage(origin: string): Promise<boolean> {
   return p;
 }
 
+type SiteFindings = Contacts & { address: AddressParts | null };
+
 /**
- * Phone and email from the institution's homepage, then its contact page for
- * whatever is still missing. Respects robots.txt for both pages.
+ * Phone, email and (India) postal address from the institution's homepage,
+ * then its contact page for whatever is still missing. robots.txt is checked
+ * by the caller.
  */
-async function contactsFromSite(homeHtml: string, homeUrl: string, countryIso2: string): Promise<Contacts> {
-  const contacts = extractContacts(homeHtml, homeUrl, countryIso2);
-  if (contacts.phone && contacts.email) return contacts;
+async function contactsFromSite(
+  homeHtml: string,
+  homeUrl: string,
+  row: CheckRow,
+  needAddress: boolean,
+  subdivisions: Subdivision[],
+): Promise<SiteFindings> {
+  const found: SiteFindings = {
+    ...extractContacts(homeHtml, homeUrl, row.country_iso2),
+    address: needAddress ? extractAddress(homeHtml, row.country_iso2, row.name, subdivisions) : null,
+  };
+  const addressDone = !needAddress || (found.address?.address_line && found.address.postal_code);
+  if (found.phone && found.email && addressDone) return found;
   const contactUrl = findContactPage(homeHtml, homeUrl);
-  if (!contactUrl) return contacts;
+  if (!contactUrl) return found;
   try {
     const page = await tryUrl(contactUrl);
-    if (page.status !== 'ok' || !page.html || isSoftError(page.html)) return contacts;
-    const more = extractContacts(page.html, page.workingUrl ?? contactUrl, countryIso2);
-    return { phone: contacts.phone ?? more.phone, email: contacts.email ?? more.email };
+    if (page.status !== 'ok' || !page.html || isSoftError(page.html)) return found;
+    const url = page.workingUrl ?? contactUrl;
+    const more = extractContacts(page.html, url, row.country_iso2);
+    // The contact page usually has the full address: prefer it when it has a street part.
+    const addr = needAddress ? extractAddress(page.html, row.country_iso2, row.name, subdivisions) : null;
+    return {
+      phone: found.phone ?? more.phone,
+      email: found.email ?? more.email,
+      address: addr?.address_line || !found.address ? (addr ?? found.address) : found.address,
+    };
   } catch {
-    return contacts;
+    return found;
   }
+}
+
+const ADDRESS_FIELDS = ['address_line', 'postal_code', 'district', 'subdivision_code'] as const;
+
+/** Only empty fields are filled, and nothing if the page names another state. */
+function addressPatch(row: CheckRow, a: AddressParts | null): Row {
+  if (!a) return {};
+  if (row.subdivision_code && a.subdivision_code && row.subdivision_code !== a.subdivision_code) return {};
+  const patch: Row = {};
+  for (const f of ADDRESS_FIELDS) {
+    if (a[f] && (!row[f] || row.address_source === 'website')) patch[f] = a[f];
+  }
+  // A district we read must not duplicate the city already on record.
+  if (patch.district && row.city && String(patch.district).toLowerCase() === row.city.toLowerCase()) delete patch.district;
+  if (Object.keys(patch).length) patch.address_source = 'website';
+  return patch;
 }
 
 type CheckRow = {
@@ -198,6 +234,12 @@ type CheckRow = {
   email: string | null;
   email_source: string | null;
   country_iso2: string;
+  address_line: string | null;
+  postal_code: string | null;
+  district: string | null;
+  city: string | null;
+  subdivision_code: string | null;
+  address_source: string | null;
 };
 
 type Verdict = {
@@ -240,7 +282,7 @@ export const websiteCheckSource: SyncSource = {
   key: 'dq_websites',
   label: 'Data quality: check websites & find phone numbers and emails',
   description:
-    'For up to 4 minutes per run (unchecked first, then older than 30 days): checks each website loads AND is really the institution (not an error, parking or unrelated page). If it is missing, broken or someone else\x27s, tries the institution\x27s acronym on official academic domains (e.g. acpce.ac.in) and keeps it only if the page names the institution. Reads phone numbers and institutional emails from the homepage and contact page where missing (robots.txt respected).',
+    'For up to 4 minutes per run (unchecked first, then older than 30 days): checks each website loads AND is really the institution (not an error, parking or unrelated page). If it is missing, broken or someone else\x27s, tries the institution\x27s acronym on official academic domains (e.g. acpce.ac.in) and keeps it only if the page names the institution. Reads phone numbers, institutional emails and (India) the postal address (street, PIN code, district, state) from the homepage and contact page where missing (robots.txt respected).',
 
   async run(ctx: SyncContext) {
     const started = Date.now();
@@ -251,17 +293,34 @@ export const websiteCheckSource: SyncSource = {
       return;
     }
     const staleBefore = new Date(Date.now() - RECHECK_DAYS * 86_400_000).toISOString();
-    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0, emails: 0, errors: 0 };
+    const tally = { checked: 0, ok: 0, restricted: 0, broken: 0, mismatch: 0, discovered: 0, none: 0, phones: 0, emails: 0, addresses: 0, errors: 0 };
 
+    // States/provinces by name, to read postal addresses.
+    const { data: subs } = await ctx.db.schema('core').from('subdivisions').select('code, name');
+    const subdivisions = (subs ?? []) as Subdivision[];
+
+    // Optional: only these institutions (comma-separated ids), checked now whatever their last check.
+    const onlyIds = (process.env.WEBSITE_CHECK_IDS ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    let onlyDone = false;
+
+    const COLUMNS = 'id, name, website, phone, phone_source, email, email_source, country_iso2, address_line, postal_code, district, city, subdivision_code, address_source';
     while (Date.now() - started < budget) {
-      const { data, error } = await ctx.db
-        .schema('edu')
-        .from('schools')
-        .select('id, name, website, phone, phone_source, email, email_source, country_iso2')
-        .or(`website_checked_at.is.null,website_checked_at.lt.${staleBefore}`)
-        .order('website_checked_at', { ascending: true, nullsFirst: true })
-        .order('id')
-        .limit(BATCH);
+      if (onlyDone) break;
+      let query = ctx.db.schema('edu').from('schools').select(COLUMNS);
+      if (onlyIds.length) {
+        query = query.in('id', onlyIds);
+        onlyDone = true;
+      } else {
+        query = query
+          .or(`website_checked_at.is.null,website_checked_at.lt.${staleBefore}`)
+          .order('website_checked_at', { ascending: true, nullsFirst: true })
+          .order('id')
+          .limit(BATCH);
+      }
+      const { data, error } = await query;
       if (error) throw new Error(`edu.schools: read failed: ${error.message}`);
       const rows = (data ?? []) as CheckRow[];
       if (rows.length === 0) break;
@@ -310,9 +369,17 @@ export const websiteCheckSource: SyncSource = {
         // before) what the imported datasets do not provide.
         const wantPhone = !row.phone || row.phone_source === 'website';
         const wantEmail = !row.email || row.email_source === 'website';
-        if ((wantPhone || wantEmail) && v.status === 'ok' && v.html && v.url) {
+        const wantAddress =
+          row.country_iso2 === 'IN' &&
+          (row.address_source === 'website' || ADDRESS_FIELDS.some((f) => !row[f]));
+        if ((wantPhone || wantEmail || wantAddress) && v.status === 'ok' && v.html && v.url) {
           if (await robotsAllowsHomepage(new URL(v.url).origin)) {
-            const found = await contactsFromSite(v.html, v.url, row.country_iso2);
+            const found = await contactsFromSite(v.html, v.url, row, wantAddress, subdivisions);
+            const addr = wantAddress ? addressPatch(row, found.address) : {};
+            if (Object.keys(addr).length) {
+              Object.assign(patch, addr);
+              tally.addresses++;
+            }
             if (wantPhone && found.phone && found.phone !== row.phone) {
               patch.phone = found.phone;
               patch.phone_source = 'website';
@@ -341,7 +408,7 @@ export const websiteCheckSource: SyncSource = {
     ctx.warn(
       `Checked ${tally.checked} institutions in ${Math.round((Date.now() - started) / 1000)}s: ${tally.ok} working website (${tally.discovered} newly found on an official domain), ` +
         `${tally.restricted} reachable but blocking robots (shown), ${tally.broken} broken and ${tally.mismatch} not the institution\x27s site (hidden), ` +
-        `${tally.none} without any website. ${tally.phones} phone numbers and ${tally.emails} emails found on institution websites.`,
+        `${tally.none} without any website. ${tally.phones} phone numbers, ${tally.emails} emails and ${tally.addresses} postal addresses found on institution websites.`,
     );
     if (remaining) ctx.warn(`${remaining.toLocaleString('en')} institutions still to check: run this source again.`);
   },

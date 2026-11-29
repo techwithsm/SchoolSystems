@@ -177,7 +177,12 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
             <div className="grid gap-5 md:grid-cols-2">
               <dl className="space-y-3 text-sm">
                 <Row icon={MapPin} label="Address">
-                  {address || null}
+                  {address ? (
+                    <>
+                      {address}
+                      {d.checks?.address_source === 'website' && <span className="block text-xs text-muted">From the institution’s website</span>}
+                    </>
+                  ) : null}
                 </Row>
                 <Row icon={Phone} label="Phone">
                   {d.phone ? (

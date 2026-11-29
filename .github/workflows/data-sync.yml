@@ -24,6 +24,10 @@ on:
         description: 'Maximum hours for the website check (up to 5.5)'
         required: true
         default: '5.5'
+      ids:
+        description: 'Optional: institution ids (comma separated) to re-check now with dq_websites; empty = normal queue'
+        required: false
+        default: ''
 
 # Never two syncs at the same time; a new run waits for the current one.
 concurrency:
@@ -59,6 +63,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SOURCES: ${{ github.event.inputs.sources || 'dq_websites' }}
           HOURS: ${{ github.event.inputs.hours || '5.5' }}
+          IDS: ${{ github.event.inputs.ids || '' }}
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "::error::Repository secrets are missing. Add them under Settings > Secrets and variables > Actions."
@@ -67,6 +72,8 @@ jobs:
           # Hours -> seconds (max 5.5 h so the job finishes within GitHub's 6 h limit).
           export WEBSITE_CHECK_SECONDS=$(awk -v h="$HOURS" 'BEGIN { if (h > 5.5) h = 5.5; if (h <= 0) h = 0.1; printf "%d", h * 3600 }')
           echo "Sources: $SOURCES | website check up to ${WEBSITE_CHECK_SECONDS}s"
+          # Only hex ids, dashes and commas are passed on.
+          export WEBSITE_CHECK_IDS=$(echo "$IDS" | tr -cd 'a-f0-9,-')
           # Only letters, digits, underscores and spaces are passed on.
           SAFE_SOURCES=$(echo "$SOURCES" | tr -cd 'a-z0-9_ ')
           npm run sync:ci -- --apply $SAFE_SOURCES

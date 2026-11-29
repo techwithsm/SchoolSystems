@@ -435,7 +435,13 @@ export interface InstitutionDetail extends InstitutionRow {
   source: { title: string; url: string | null; publisher: string | null; accessed_on: string; source_type_code: string | null } | null;
   affiliatedColleges: { id: string; name: string; district: string | null }[];
   affiliatedCount: number;
-  checks: { website_checked_at: string | null; website_found_by: string | null; phone_source: string | null; email_source: string | null } | null;
+  checks: {
+    website_checked_at: string | null;
+    website_found_by: string | null;
+    phone_source: string | null;
+    email_source: string | null;
+    address_source?: string | null;
+  } | null;
 }
 
 /** Cached per request: the panel and the mobile inline view share one fetch. */
@@ -470,9 +476,15 @@ export const getInstitution = cache(async (id: string): Promise<InstitutionDetai
     db
       .schema('edu')
       .from('schools')
-      .select('website_checked_at, website_found_by, phone_source, email_source')
+      .select('website_checked_at, website_found_by, phone_source, email_source, address_source')
       .eq('id', id)
-      .maybeSingle(),
+      .maybeSingle()
+      .then((r) =>
+        // Before migration 13 there is no address_source column.
+        r.error
+          ? db.schema('edu').from('schools').select('website_checked_at, website_found_by, phone_source, email_source').eq('id', id).maybeSingle()
+          : r,
+      ),
   ]);
 
   return {

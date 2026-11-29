@@ -159,3 +159,127 @@ export function findContactPage(html: string, pageUrl: string): string | null {
 export function extractContacts(html: string, pageUrl: string, countryIso2: string): Contacts {
   return { phone: extractPhone(html, countryIso2), email: extractEmail(html, pageUrl) };
 }
+
+// ---------------------------------------------------------------------------
+// Postal address (India)
+// ---------------------------------------------------------------------------
+
+export interface AddressParts {
+  address_line: string | null;
+  postal_code: string | null;
+  district: string | null;
+  subdivision_code: string | null;
+}
+
+export interface Subdivision {
+  code: string;
+  name: string;
+}
+
+const PIN_KEYWORD = /(?:pin\s*code|pincode|pin|postal\s*code|zip)\s*(?:no\.?)?\s*[.:\-–]*\s*$/i;
+const ADDRESS_START = /(?:address|contact us|reach us|get in touch|campus|location)\s*[:\-–]?\s*/gi;
+
+/**
+ * State from the first digits of an Indian PIN code, only where the postal
+ * circle covers a single state (ambiguous prefixes are left out on purpose).
+ */
+const PIN_STATE_3: Record<string, string> = { '403': 'IN-GA' };
+const PIN_STATE_2: Record<string, string> = {
+  '11': 'IN-DL', '12': 'IN-HR', '13': 'IN-HR', '14': 'IN-PB', '15': 'IN-PB', '17': 'IN-HP',
+  '20': 'IN-UP', '21': 'IN-UP', '22': 'IN-UP', '23': 'IN-UP', '25': 'IN-UP', '27': 'IN-UP', '28': 'IN-UP',
+  '30': 'IN-RJ', '31': 'IN-RJ', '32': 'IN-RJ', '33': 'IN-RJ', '34': 'IN-RJ',
+  '36': 'IN-GJ', '37': 'IN-GJ', '38': 'IN-GJ',
+  '40': 'IN-MH', '41': 'IN-MH', '42': 'IN-MH', '43': 'IN-MH', '44': 'IN-MH',
+  '45': 'IN-MP', '46': 'IN-MP', '47': 'IN-MP', '48': 'IN-MP', '49': 'IN-CG',
+  '50': 'IN-TS', '52': 'IN-AP', '53': 'IN-AP',
+  '56': 'IN-KA', '57': 'IN-KA', '58': 'IN-KA', '59': 'IN-KA',
+  '61': 'IN-TN', '62': 'IN-TN', '63': 'IN-TN', '64': 'IN-TN',
+  '67': 'IN-KL', '68': 'IN-KL', '69': 'IN-KL',
+  '70': 'IN-WB', '71': 'IN-WB', '72': 'IN-WB', '75': 'IN-OD', '76': 'IN-OD', '77': 'IN-OD', '78': 'IN-AS',
+};
+const stateFromPin = (pin: string) => PIN_STATE_3[pin.slice(0, 3)] ?? PIN_STATE_2[pin.slice(0, 2)] ?? null;
+
+const fold = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The institution's postal address from its own page, for India: a 6-digit
+ * PIN code that is labelled as one ("Pin: 416113") or sits next to a state
+ * name. Around it: the state (by name), the district ("Dist. Kolhapur") and
+ * the street part (after the institution's name or an "Address" label).
+ * Returns nothing unless a PIN code is found, to avoid picking up random text.
+ */
+export function extractAddress(html: string, countryIso2: string, name: string, subdivisions: Subdivision[]): AddressParts | null {
+  if (countryIso2 !== 'IN') return null;
+  const text = visibleText(html);
+  const states = subdivisions
+    .filter((s) => s.code.startsWith('IN-') && s.name.length >= 3)
+    .map((s) => ({ ...s, re: new RegExp(`(^|[^A-Za-z])${escapeRe(s.name)}(?![A-Za-z])`, 'i') }));
+
+  for (const m of text.matchAll(/(?<![\d(+\-/])([1-8]\d{2})\s?(\d{3})(?![\d)\-/])/g)) {
+    const at = m.index ?? 0;
+    const before = text.slice(Math.max(0, at - 240), at);
+    const after = text.slice(at + m[0].length, at + m[0].length + 140);
+    const labelled = PIN_KEYWORD.test(before.slice(-24));
+
+    // Nearest state name in the surrounding text.
+    let state: { code: string; name: string; pos: number } | null = null;
+    for (const s of states) {
+      for (const [chunk, offset] of [
+        [before, -before.length],
+        [after, m[0].length],
+      ] as const) {
+        const hit = chunk.match(s.re);
+        if (!hit || hit.index === undefined) continue;
+        const pos = offset < 0 ? offset + hit.index : offset + hit.index;
+        if (!state || Math.abs(pos) < Math.abs(state.pos)) state = { code: s.code, name: s.name, pos };
+      }
+    }
+    const nearState = state && Math.abs(state.pos) <= 80;
+    // "…, Kharghar, Navi Mumbai - 410 210" right after an "Address" label.
+    const placeDashPin = /[A-Za-z]\s*[-–,]\s*$/.test(before) && /\baddress\b/i.test(before.slice(-200));
+    if (!labelled && !nearState && !placeDashPin) continue;
+    const pinState = stateFromPin(`${m[1]}${m[2]}`);
+    if (state && pinState && state.code !== pinState) continue; // the number is probably not a PIN code
+    if (!state && pinState) state = { code: pinState, name: '', pos: Number.MAX_SAFE_INTEGER };
+
+    const windowText = `${before}${m[0]}${after}`;
+    let district = windowText.match(/\b(?:Dist(?:rict)?|Dt)\s*[.:\-–]*\s*([A-Z][A-Za-z]+(?:\s[A-Z][a-z]+)?)/)?.[1] ?? null;
+
+    // "Dist. Kolhapur Maharashtra": a second word that is the state is not part of the district.
+    if (district?.includes(' ')) {
+      const [first, second] = district.split(' ');
+      if (/^(india|pin)$/i.test(second) || states.some((x) => fold(x.name).startsWith(fold(second)))) district = first;
+    }
+
+    // Street part: from the institution's name or an address label to the PIN / state.
+    let start = -1;
+    const lowBefore = fold(before);
+    const nameAt = lowBefore.lastIndexOf(fold(name));
+    if (nameAt >= 0) start = nameAt + name.length;
+    for (const a of before.matchAll(ADDRESS_START)) start = Math.max(start, (a.index ?? 0) + a[0].length);
+    let line: string | null = null;
+    if (start >= 0) {
+      const tail = after.slice(0, state?.name && state.pos > 0 ? state.pos - m[0].length : 0);
+      line = `${before.slice(start)} ${tail}`
+        .replace(/^\s*\([A-Za-z.&\s]{2,15}\)/, '') // "(TKIET)."
+        .replace(/\b(?:pin\s*code|pincode|pin|postal\s*code)\b\s*(?:no\.?)?\s*[.:\-–]*\s*/gi, ' ')
+        .replace(/\b(?:Dist(?:rict)?|Dt)\s*[.:\-–]*\s*[A-Z][A-Za-z]+(?:\s[A-Z][a-z]+)?/g, '')
+        .replace(state?.name ? new RegExp(escapeRe(state.name), 'gi') : /$^/, '')
+        .replace(/\b(?:India|Maharashtra)\b\.?\s*$/i, '')
+        .replace(/(?:phone|tel|mob|email|e-mail|call|fax)[\s\S]*$/i, '')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*,(\s*,)+/g, ',')
+        .replace(/^[\s.,:;\-–]+|[\s.,:;\-–]+$/g, '')
+        .trim();
+      if (line.length < 8 || line.length > 200 || !/[A-Za-z]{3}/.test(line)) line = null;
+    }
+    return {
+      address_line: line,
+      postal_code: `${m[1]}${m[2]}`,
+      district,
+      subdivision_code: state?.code ?? null,
+    };
+  }
+  return null;
+}
