@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --conditions=react-server --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
     "sync": "tsx --conditions=react-server --env-file=.env.local scripts/sync.ts",
     "sync:ci": "tsx --conditions=react-server scripts/sync.ts"
   },

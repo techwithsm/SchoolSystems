@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import {
+  AlertTriangle,
   Building2,
+  Check,
   CalendarDays,
   CircleDashed,
   ExternalLink,
@@ -8,13 +10,14 @@ import {
   Landmark,
   Mail,
   MapPin,
+  Minus,
   Navigation,
   Phone,
   ShieldCheck,
   Users,
 } from 'lucide-react';
 import type { InstitutionDetail, RelatedInstitution } from '@/lib/directory';
-import { daysAgo, reviewState, sourceKind, SOURCE_KIND_LABEL } from '@/lib/provenance';
+import { completeness, daysAgo, shortDate, sourceKind, SOURCE_KIND_LABEL, verificationLevel, VERIFICATION_LEVELS } from '@/lib/provenance';
 import { institutionHref } from '@/lib/text';
 import { CorrectionForm } from './correction-form';
 import { InstitutionLogo } from './institution-logo';
@@ -47,18 +50,14 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
   const saved = { id: d.id, name: d.name, place };
   const checked = daysAgo(d.checks?.website_checked_at, now);
   const kind = sourceKind(d.source?.source_type_code);
-  const review = reviewState(d.verification_status);
-
-  const details: [string, boolean][] = [
-    ['Street address', !!d.address_line],
-    ['Map location', hasPoint],
-    ['Phone', !!d.phone],
-    ['Email', !!d.email],
-    ['Website', !!d.website],
-    ['Year established', !!d.year_established],
-    ['Management', !!d.management_label],
-  ];
-  const known = details.filter(([, v]) => v).length;
+  const level = verificationLevel({
+    verification_status: d.verification_status,
+    sourceTypeCode: d.source?.source_type_code,
+    hasSource: !!d.source,
+    websiteStatus: d.checks?.website_status,
+  });
+  const levelInfo = VERIFICATION_LEVELS[level];
+  const complete = completeness(d);
 
   const facts = [
     { icon: Building2, label: 'Type', value: d.local_type ?? d.school_type_label },
@@ -97,15 +96,7 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
                   {d.local_type ?? d.school_type_label}
                 </span>
                 {d.management_label && <span className="tag">{d.management_label}</span>}
-                {review === 'verified' ? (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-verified">
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden /> Reviewed
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-warning" title="Imported automatically; not yet reviewed by our team">
-                    <CircleDashed className="h-3.5 w-3.5" aria-hidden /> Awaiting review
-                  </span>
-                )}
+                <LevelBadge tone={levelInfo.tone} label={levelInfo.label} title={levelInfo.definition} />
               </div>
               <h1 className="mt-2 text-2xl font-semibold leading-tight tracking-tight text-navy-900 sm:text-3xl">{d.name}</h1>
               {d.local_name && <p className="mt-1 text-muted">{d.local_name}</p>}
@@ -301,13 +292,24 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
                 </div>
               )}
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Review status</dt>
-                <dd className="mt-1 text-ink">
-                  {review === 'verified'
-                    ? `Reviewed by our team${d.last_verified ? ` on ${d.last_verified.slice(0, 10)}` : ''}.`
-                    : 'Imported automatically from the source above; not yet reviewed by our team.'}
+                <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Verification</dt>
+                <dd className="mt-1 font-medium text-ink">{levelInfo.label}</dd>
+                <dd className="mt-0.5 text-xs text-muted">
+                  {levelInfo.definition}
+                  {level === 'official_verified' && d.last_verified ? ` Verified on ${shortDate(d.last_verified)}.` : ''}{' '}
+                  <Link href="/methodology#verification" className="link">
+                    How we verify
+                  </Link>
                 </dd>
               </div>
+              {(d.checks?.created_at || d.checks?.updated_at) && (
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">Record history</dt>
+                  {d.checks?.created_at && <dd className="mt-1 text-ink">First imported {shortDate(d.checks.created_at)}</dd>}
+                  {d.checks?.updated_at && <dd className="text-ink">Last updated {shortDate(d.checks.updated_at)}</dd>}
+                  {d.checks?.website_checked_at && <dd className="text-xs text-muted">Website last checked {shortDate(d.checks.website_checked_at)}</dd>}
+                </div>
+              )}
               {d.external_id && (
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -322,17 +324,24 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
           <div className="card p-5">
             <h2 className="section-title text-base">Profile completeness</h2>
             <p className="mt-1 text-sm text-muted">
-              {known} of {details.length} key details available
+              <span className="font-semibold text-ink">{complete.percent}%</span> of the key details, weighted by importance
             </p>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle" role="presentation">
-              <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.round((known / details.length) * 100)}%` }} />
+            <div
+              className="mt-3 h-1.5 overflow-hidden rounded-full bg-subtle"
+              role="progressbar"
+              aria-valuenow={complete.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Profile completeness"
+            >
+              <div className="h-full rounded-full bg-brand-600" style={{ width: `${complete.percent}%` }} />
             </div>
             <ul className="mt-4 space-y-1.5 text-sm">
-              {details.map(([label, ok]) => (
-                <li key={label} className={`flex items-center gap-2 ${ok ? 'text-ink' : 'text-muted'}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-brand-600' : 'bg-slate-300'}`} aria-hidden />
-                  {label}
-                  <span className="sr-only">{ok ? ': available' : ': not available'}</span>
+              {complete.items.map((i) => (
+                <li key={i.key} className={`flex items-center gap-2 ${i.ok ? 'text-ink' : 'text-muted'}`}>
+                  {i.ok ? <Check className="h-3.5 w-3.5 text-brand-600" aria-hidden /> : <Minus className="h-3.5 w-3.5 text-slate-400" aria-hidden />}
+                  {i.label}
+                  <span className="sr-only">{i.ok ? ': available' : ': missing'}</span>
                 </li>
               ))}
             </ul>
@@ -348,6 +357,17 @@ export function InstitutionDetailView({ d, hrefFor, nearby = [], similar = [], n
         </aside>
       </div>
     </article>
+  );
+}
+
+function LevelBadge({ tone, label, title }: { tone: 'good' | 'neutral' | 'warn'; label: string; title: string }) {
+  const cls =
+    tone === 'good' ? 'bg-green-50 text-verified' : tone === 'warn' ? 'bg-amber-50 text-warning' : 'bg-subtle text-ink';
+  const Icon = tone === 'good' ? ShieldCheck : tone === 'warn' ? AlertTriangle : CircleDashed;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${cls}`} title={title}>
+      <Icon className="h-3.5 w-3.5" aria-hidden /> {label}
+    </span>
   );
 }
 

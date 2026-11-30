@@ -9,6 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/search`, changeFrequency: 'daily', priority: 0.8 },
     { url: `${SITE_URL}/countries`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${SITE_URL}/education-systems`, changeFrequency: 'weekly', priority: 0.7 },
+    { url: `${SITE_URL}/methodology`, changeFrequency: 'monthly', priority: 0.5 },
   ];
   try {
     const countries = await getCountryOverviews();

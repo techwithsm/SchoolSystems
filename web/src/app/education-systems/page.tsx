@@ -2,10 +2,10 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { ArrowRight, Info, Plus, X } from 'lucide-react';
-import { CountryMark } from '@/components/country-mark';
+import { AlertTriangle, ArrowRight, Info, Plus, X } from 'lucide-react';
 import { EducationTimeline } from '@/components/education-timeline';
 import { SkeletonBlock } from '@/components/skeletons';
+import { GROUP_LABELS, INDICATOR, yearSpread, type IndicatorDef } from '@/lib/indicators';
 import { getCountryDetail, getCountryOverviews, getSiteStats, type CountryDetail, type CountryOverview } from '@/lib/directory';
 
 export const metadata: Metadata = {
@@ -33,11 +33,6 @@ export default function EducationSystemsPage({ searchParams }: PageProps<'/educa
       </Suspense>
     </main>
   );
-}
-
-interface Measure {
-  label: string;
-  values: React.ReactNode[];
 }
 
 async function Compare({ searchParams }: { searchParams: PageProps<'/education-systems'>['searchParams'] }) {
@@ -70,57 +65,47 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([k, list]) => [k, [...list].sort((a, b) => a.name.localeCompare(b.name))] as const);
   const hrefWith = (list: string[]) => (list.length ? `/education-systems?c=${list.join(',')}` : '/education-systems');
-  const maxSpend = Math.max(1, ...countries.map((c) => Number(c.public_spending_pct_gdp ?? 0)));
-  const maxYears = Math.max(15, ...details.map((d) => d.overview.compulsory_years ?? 0));
-
-  // Every measure once; rows that no chosen country has data for are left out.
-  const raws: { label: string; get: (d: CountryDetail) => React.ReactNode | null }[] = [
+  // One series per indicator: a value and a reference year per chosen country.
+  type Point = { value: number | null; year: number | null; text?: string };
+  const series: { def: IndicatorDef; points: Point[]; max: number; fmt: (v: number) => string }[] = [
     {
-      label: 'Compulsory school ages',
-      get: ({ overview: c }) => (c.compulsory_start_age != null && c.compulsory_end_age != null ? `${c.compulsory_start_age}–${c.compulsory_end_age}` : null),
-    },
-    { label: 'Years of compulsory education', get: ({ overview: c }) => (c.compulsory_years != null ? `${c.compulsory_years} years` : null) },
-    {
-      label: 'School year',
-      get: ({ overview: c }) =>
-        c.academic_year_start_month ? `${MONTHS[c.academic_year_start_month - 1]}${c.academic_year_end_month ? `–${MONTHS[c.academic_year_end_month - 1]}` : ''}` : null,
-    },
-    {
-      label: 'Public spending on education',
-      get: ({ overview: c }) =>
-        c.public_spending_pct_gdp != null ? (
-          <span className="block">
-            {Number(c.public_spending_pct_gdp).toFixed(1)}% of GDP <span className="font-normal text-muted">({c.public_spending_year})</span>
-            <span className="mt-1.5 block h-1.5 w-full max-w-40 rounded-full bg-subtle">
-              <span className="block h-full rounded-full bg-brand-600" style={{ width: `${(Number(c.public_spending_pct_gdp) / maxSpend) * 100}%` }} />
-            </span>
-          </span>
-        ) : null,
+      def: INDICATOR.compulsory_years,
+      points: details.map(({ overview: c }) => ({
+        value: c.compulsory_years,
+        year: null,
+        text:
+          c.compulsory_years != null && c.compulsory_start_age != null && c.compulsory_end_age != null
+            ? `ages ${c.compulsory_start_age}–${c.compulsory_end_age}`
+            : undefined,
+      })),
+      max: 15,
+      fmt: (v: number) => `${v} years`,
     },
     {
-      label: 'Primary pupils in private schools',
-      get: ({ overview: c }) =>
-        c.private_enrollment_pct != null ? (
-          <>
-            {Number(c.private_enrollment_pct).toFixed(1)}% <span className="font-normal text-muted">({c.private_enrollment_year})</span>
-          </>
-        ) : null,
+      def: INDICATOR.private_enrollment_pct,
+      points: details.map(({ overview: c }) => ({ value: num(c.private_enrollment_pct), year: c.private_enrollment_year })),
+      max: 100,
+      fmt: (v: number) => `${v.toFixed(1)}%`,
     },
     {
-      label: 'Adult literacy',
-      get: (d) =>
-        d.literacy ? (
-          <>
-            {d.literacy.pct.toFixed(1)}%{d.literacy.year && <span className="font-normal text-muted"> ({d.literacy.year})</span>}
-          </>
-        ) : null,
+      def: INDICATOR.public_spending_pct_gdp,
+      points: details.map(({ overview: c }) => ({ value: num(c.public_spending_pct_gdp), year: c.public_spending_year })),
+      max: 8,
+      fmt: (v: number) => `${v.toFixed(1)}% of GDP`,
     },
-    { label: 'Institutions in our directory', get: ({ overview: c }) => (inst.get(c.iso2)?.institutions ?? 0).toLocaleString('en') },
-    { label: 'Universities in our directory', get: ({ overview: c }) => (inst.get(c.iso2)?.universities ?? 0).toLocaleString('en') },
-  ];
-  const measures: Measure[] = raws
-    .map((m) => ({ label: m.label, values: details.map((d) => m.get(d)) }))
-    .filter((m) => m.values.some((v) => v != null));
+    {
+      def: INDICATOR.literacy_rate_pct,
+      points: details.map((d) => ({ value: d.literacy?.pct ?? null, year: d.literacy?.year ?? null })),
+      max: 100,
+      fmt: (v: number) => `${v.toFixed(1)}%`,
+    },
+  ].filter((x) => x.points.some((pt) => pt.value != null));
+  const groups = (['structure', 'spending', 'outcomes'] as const)
+    .map((g) => ({ g, items: series.filter((x) => x.def.group === g) }))
+    .filter((x) => x.items.length > 0);
+  const schoolYears = details.map(({ overview: c }) =>
+    c.academic_year_start_month ? `${MONTHS[c.academic_year_start_month - 1]}${c.academic_year_end_month ? `–${MONTHS[c.academic_year_end_month - 1]}` : ''}` : null,
+  );
 
   const withStages = details.filter((d) => d.stages.length > 0);
   const withoutStages = details.filter((d) => d.stages.length === 0);
@@ -185,78 +170,106 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
         <p className="card p-6 text-center text-muted">Choose at least one country above to see its education system.</p>
       ) : (
         <>
-          {/* Compulsory schooling length */}
-          {details.some((d) => d.overview.compulsory_years != null) && (
-            <section aria-labelledby="years-title" className="card p-5 sm:p-6">
-              <h2 id="years-title" className="section-title">
-                Years of compulsory education
+          {/* Indicators, grouped; each with its definition, source and years */}
+          {groups.map(({ g, items }) => (
+            <section key={g} aria-labelledby={`grp-${g}`} className="space-y-3">
+              <h2 id={`grp-${g}`} className="section-title">
+                {GROUP_LABELS[g]}
               </h2>
-              <p className="mt-1 text-sm text-muted">How many years children must attend school.</p>
-              <div className="mt-5 space-y-3">
-                {details.map(({ overview: c }) => (
-                  <div key={c.iso2} className="grid grid-cols-[minmax(0,120px)_1fr] items-center gap-3 sm:grid-cols-[180px_1fr]">
-                    <span className="truncate text-sm font-medium text-ink">{c.name}</span>
-                    <div className="relative h-8 rounded-md bg-subtle">
-                      {c.compulsory_years != null ? (
-                        <div
-                          className="absolute inset-y-0 left-0 flex min-w-fit items-center whitespace-nowrap rounded-md bg-brand-600 px-2.5 text-xs font-semibold text-white"
-                          style={{ width: `${(c.compulsory_years / maxYears) * 100}%` }}
-                        >
-                          {c.compulsory_years} years
-                          {c.compulsory_start_age != null && c.compulsory_end_age != null ? ` · ages ${c.compulsory_start_age}–${c.compulsory_end_age}` : ''}
-                        </div>
-                      ) : (
-                        <span className="absolute inset-0 grid place-items-center text-xs text-muted">Not available</span>
-                      )}
-                    </div>
-                  </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {items.map(({ def, points, max, fmt }) => (
+                  <IndicatorCard key={def.key} def={def}>
+                    <ul className="space-y-3">
+                      {points.map((pt, i) => (
+                        <li key={details[i].overview.iso2} className="grid grid-cols-[minmax(0,110px)_1fr] items-center gap-3 sm:grid-cols-[140px_1fr]">
+                          <span className="truncate text-sm font-medium text-ink">{details[i].overview.name}</span>
+                          {pt.value != null ? (
+                            <div>
+                              <div className="flex items-baseline justify-between gap-2 text-sm">
+                                <span className="font-semibold text-ink">
+                                  {fmt(pt.value)}
+                                  {pt.text && <span className="font-normal text-muted"> · {pt.text}</span>}
+                                </span>
+                                {pt.year && <span className="text-xs text-muted">{pt.year}</span>}
+                              </div>
+                              <div className="mt-1 h-2 rounded-full bg-subtle" aria-hidden>
+                                <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, (pt.value / Math.max(max, ...points.map((x) => x.value ?? 0))) * 100)}%` }} />
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-sm text-muted">Not reported</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {yearSpread(points.map((pt) => pt.year)) && (
+                      <p className="mt-3 flex items-start gap-1.5 text-xs text-warning">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                        {yearSpread(points.map((pt) => pt.year))}
+                      </p>
+                    )}
+                  </IndicatorCard>
                 ))}
               </div>
             </section>
-          )}
+          ))}
 
-          {/* Side by side: a table on larger screens */}
-          <section aria-labelledby="facts-title" className="card overflow-hidden">
-            <h2 id="facts-title" className="section-title border-b border-line px-5 py-4">
-              Side by side
+          {/* Facts that are not on a scale */}
+          <section aria-labelledby="dir-title" className="card overflow-hidden">
+            <h2 id="dir-title" className="section-title border-b border-line px-5 py-4">
+              In our directory
             </h2>
-            <div className="hidden md:block">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-sm">
                 <thead>
                   <tr className="bg-subtle text-left">
-                    <th scope="col" className="w-56 px-5 py-3">
+                    <th scope="col" className="w-48 px-5 py-3">
                       <span className="sr-only">Measure</span>
                     </th>
                     {details.map(({ overview: c }) => (
                       <th key={c.iso2} scope="col" className="px-5 py-3 font-semibold text-navy-900">
-                        <Link href={`/countries/${c.iso2.toLowerCase()}`} className="inline-flex items-center gap-2 hover:text-brand-700 hover:underline">
-                          <CountryMark iso2={c.iso2} size="sm" /> {c.name}
+                        <Link href={`/countries/${c.iso2.toLowerCase()}`} className="hover:text-brand-700 hover:underline">
+                          {c.name}
                         </Link>
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {measures.map((m) => (
-                    <tr key={m.label}>
-                      <th scope="row" className="px-5 py-3 text-left font-medium text-muted">
-                        {m.label}
-                      </th>
-                      {m.values.map((v, i) => (
-                        <td key={i} className="px-5 py-3 align-top font-medium text-ink">
-                          {v ?? <NotAvailable />}
+                  <tr>
+                    <th scope="row" className="px-5 py-3 text-left font-medium text-muted">Institutions listed</th>
+                    {details.map(({ overview: c }) => (
+                      <td key={c.iso2} className="px-5 py-3 font-medium text-ink">
+                        {(inst.get(c.iso2)?.institutions ?? 0).toLocaleString('en')}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <th scope="row" className="px-5 py-3 text-left font-medium text-muted">of which universities</th>
+                    {details.map(({ overview: c }) => (
+                      <td key={c.iso2} className="px-5 py-3 font-medium text-ink">
+                        {(inst.get(c.iso2)?.universities ?? 0).toLocaleString('en')}
+                      </td>
+                    ))}
+                  </tr>
+                  {schoolYears.some(Boolean) && (
+                    <tr>
+                      <th scope="row" className="px-5 py-3 text-left font-medium text-muted">School year</th>
+                      {schoolYears.map((v, i) => (
+                        <td key={i} className="px-5 py-3 font-medium text-ink">
+                          {v ?? <span className="font-normal text-muted">Not reported</span>}
                         </td>
                       ))}
                     </tr>
-                  ))}
+                  )}
                   <tr>
                     <th scope="row" className="px-5 py-3 text-left font-medium text-muted">
                       <span className="sr-only">Explore</span>
                     </th>
                     {details.map(({ overview: c }) => (
                       <td key={c.iso2} className="px-5 py-3">
-                        <Link href={`/search?country=${c.iso2}`} className="link inline-flex items-center gap-1 text-sm">
-                          Browse institutions <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                        <Link href={`/search?country=${c.iso2}`} className="link inline-flex items-center gap-1">
+                          Browse <ArrowRight className="h-3.5 w-3.5" aria-hidden />
                         </Link>
                       </td>
                     ))}
@@ -264,27 +277,11 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
                 </tbody>
               </table>
             </div>
-
-            {/* Phones: one block per measure, every country listed */}
-            <dl className="divide-y divide-line md:hidden">
-              {measures.map((m) => (
-                <div key={m.label} className="px-5 py-4">
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{m.label}</dt>
-                  <dd className="mt-2 space-y-2">
-                    {m.values.map((v, i) => (
-                      <div key={details[i].overview.iso2} className="grid grid-cols-[minmax(0,110px)_1fr] gap-3 text-sm">
-                        <span className="truncate text-muted">{details[i].overview.name}</span>
-                        <span className="font-medium text-ink">{v ?? <NotAvailable />}</span>
-                      </div>
-                    ))}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-
             <p className="border-t border-line px-5 py-3 text-xs text-muted">
-              Sources: World Bank and UNESCO Institute for Statistics (country indicators, year in brackets), national and open datasets (institutions). Figures
-              are imported automatically and awaiting review.
+              Counts of records in this directory, not official national totals: coverage differs by country.{' '}
+              <Link href="/methodology#coverage" className="link">
+                About coverage
+              </Link>
             </p>
           </section>
 
@@ -321,10 +318,29 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
   );
 }
 
+function num(v: number | string | null | undefined): number | null {
+  return v == null ? null : Number(v);
+}
+
+function IndicatorCard({ def, children }: { def: IndicatorDef; children: React.ReactNode }) {
+  return (
+    <div className="card p-5">
+      <h3 className="font-semibold text-navy-900">
+        {def.label} <span className="text-sm font-normal text-muted">({def.unit})</span>
+      </h3>
+      <p className="mt-1 text-xs leading-relaxed text-muted">{def.definition}</p>
+      <div className="mt-4">{children}</div>
+      <p className="mt-4 border-t border-line pt-3 text-xs text-muted">
+        Source:{' '}
+        <a href={def.sourceUrl} target="_blank" rel="noopener noreferrer" className="link">
+          {def.source}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 function listNames(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-function NotAvailable() {
-  return <span className="font-normal text-muted">Not available</span>;
-}

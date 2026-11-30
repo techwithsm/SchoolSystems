@@ -12,6 +12,8 @@ import {
   Landmark,
   Lightbulb,
   Map as MapIcon,
+  PencilLine,
+  ShieldCheck,
   Pill,
   School,
   Stethoscope,
@@ -21,7 +23,7 @@ import { NearMeButton } from '@/components/near-me-button';
 import { RecentlyViewed } from '@/components/recently-viewed';
 import { SkeletonBlock } from '@/components/skeletons';
 import { SuggestBox } from '@/components/suggest-box';
-import { getCountryOverviews, getSiteStats, type CountryOverview, type SiteStats } from '@/lib/directory';
+import { getCountryOverviews, getSiteStats, getSourceMix, type CountryOverview, type SiteStats } from '@/lib/directory';
 import { CountryMark } from '@/components/country-mark';
 
 const EXPLORE = [
@@ -33,6 +35,15 @@ const EXPLORE = [
   { icon: Stethoscope, label: 'Medical', href: '/search?q=medical' },
   { icon: Pill, label: 'Pharmacy', href: '/search?q=pharmacy' },
   { icon: School, label: 'Teacher training', href: '/search?q=education' },
+];
+
+/** Example searches: each is a set of real filters (no free-text interpretation). */
+const EXAMPLES = [
+  { label: 'Engineering colleges in Pune', href: '/search?q=engineering&country=IN&place=Pune' },
+  { label: 'Government medical colleges in Maharashtra', href: '/search?q=medical&country=IN&state=IN-MH&management=government' },
+  { label: 'Universities in Canada', href: '/search?country=CA&type=higher_ed_university' },
+  { label: 'Universities in New York State', href: '/search?country=US&state=US-NY&type=higher_ed_university' },
+  { label: 'Universities founded before 1900', href: '/search?type=higher_ed_university&to=1899&sort=oldest' },
 ];
 
 const PATHS = [
@@ -70,17 +81,29 @@ export default function Home() {
         />
         <div aria-hidden className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-brand-600/20 blur-3xl" />
         <div className="relative mx-auto max-w-6xl px-4 pb-24 pt-14 sm:pt-20">
-          <p className="text-sm font-medium text-brand-500">Global Education Discovery</p>
+          <p className="text-sm font-medium text-brand-500">Explore education. Discover institutions. Understand the world.</p>
           <h1 className="mt-3 max-w-3xl text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
-            Find and compare schools, colleges and universities worldwide
+            Discover colleges and universities, country by country
           </h1>
           <p className="mt-4 max-w-2xl text-lg text-white/70">
-            Institutions on a map, country overviews and how each education system works. Free, no sign-up, built from official and open data.
+            Search institutions on a map, explore countries and compare education systems, with every record traced to its source. Free, no sign-up.
           </p>
           <div className="mt-8 max-w-2xl">
             <SuggestBox size="lg" />
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 max-w-3xl">
+            <p className="sr-only">Example searches</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Example searches">
+              {EXAMPLES.map((e) => (
+                <li key={e.label}>
+                  <Link href={e.href} className="inline-flex rounded-full bg-white/10 px-3 py-1 text-sm text-white/85 transition hover:bg-white/20 hover:text-white">
+                    {e.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-2">
             <NearMeButton
               label="Institutions near me"
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-2 text-sm font-medium text-white/90 transition hover:bg-white/10 disabled:opacity-70"
@@ -144,6 +167,10 @@ export default function Home() {
           <Countries />
         </Suspense>
 
+        <Suspense fallback={null}>
+          <Trust />
+        </Suspense>
+
         <RecentlyViewed title="Continue where you left off" />
 
         <Suspense fallback={null}>
@@ -168,10 +195,10 @@ async function Stats() {
   const s = await loadStats();
   if (!s) return null;
   const items = [
-    { value: s.institutions, label: 'Institutions' },
-    { value: s.universities, label: 'Universities' },
-    { value: s.colleges, label: 'Colleges & institutes' },
-    { value: s.countries.length, label: 'Countries' },
+    { value: s.institutions, label: 'Institutions', help: 'Colleges and universities listed' },
+    { value: s.universities, label: 'Universities', help: 'Classified as a university by the source' },
+    { value: s.colleges, label: 'Colleges & institutes', help: 'All other higher-education institutions' },
+    { value: s.countries.length, label: 'Countries covered', help: 'Coverage varies by country' },
   ];
   return (
     <section aria-label="Directory in numbers" className="card relative -mt-12 grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
@@ -180,9 +207,62 @@ async function Stats() {
           <p className="text-3xl font-semibold tracking-tight text-navy-900">
             <CountUp value={i.value} />
           </p>
-          <p className="mt-1 text-sm text-muted">{i.label}</p>
+          <p className="mt-1 text-sm font-medium text-ink">{i.label}</p>
+          <p className="text-xs text-muted">{i.help}</p>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Where the data comes from: real figures, linked to the methodology. */
+async function Trust() {
+  await connection();
+  const mix = await getSourceMix();
+  if (!mix) return null;
+  const total = mix.official + mix.international + mix.institution + mix.open + mix.none;
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const points = [
+    {
+      icon: Landmark,
+      title: `${pct(mix.official)}% from official registers`,
+      text: `${mix.official.toLocaleString('en')} records come from government registers such as India’s AISHE, the US IPEDS and Mexico’s SEP.`,
+    },
+    {
+      icon: Globe2,
+      title: `${pct(mix.open + mix.institution)}% from open community data`,
+      text: 'Other countries come from Wikidata, labelled as community sourced on every profile.',
+    },
+    {
+      icon: ShieldCheck,
+      title: 'Checked every night',
+      text: 'Websites must load and name the institution; phone numbers and emails are validated. Nothing is guessed.',
+    },
+    {
+      icon: PencilLine,
+      title: 'Corrections are reviewed',
+      text: `Anyone can suggest a correction; a person reviews it before anything changes. ${mix.reviewed.toLocaleString('en')} records reviewed by our team so far.`,
+    },
+  ];
+  return (
+    <section aria-labelledby="trust-title">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id="trust-title" className="section-title text-2xl">
+          Data you can trace
+        </h2>
+        <Link href="/methodology" className="link inline-flex items-center gap-1 text-sm">
+          Data & methodology <ArrowRight className="h-4 w-4" aria-hidden />
+        </Link>
+      </div>
+      <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {points.map((p) => (
+          <li key={p.title} className="border-l-2 border-brand-600 pl-4">
+            <p.icon className="h-5 w-5 text-brand-600" aria-hidden />
+            <p className="mt-2 font-semibold text-navy-900">{p.title}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted">{p.text}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

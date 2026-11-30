@@ -9,11 +9,11 @@ import { SkeletonBlock } from '@/components/skeletons';
 import { SuggestBox } from '@/components/suggest-box';
 import { Info, List, Map as MapIcon } from 'lucide-react';
 import { CountryMark } from '@/components/country-mark';
-import { getCountryDetail, getCountryOverviews, getFacets } from '@/lib/directory';
+import { getCountryDetail, getCountryManagement, getCountryOverviews, getFacets } from '@/lib/directory';
+import { INDICATOR, type IndicatorDef } from '@/lib/indicators';
 
 type Params = PageProps<'/countries/[iso2]'>['params'];
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { iso2 } = await params;
@@ -39,16 +39,29 @@ async function Country({ params }: { params: Params }) {
   const { iso2: raw } = await params;
   await connection();
   const iso2 = raw.toUpperCase();
-  const [detail, facets] = await Promise.all([getCountryDetail(iso2), getFacets()]);
+  const [detail, facets, management] = await Promise.all([getCountryDetail(iso2), getFacets(), getCountryManagement(iso2)]);
   if (!detail) notFound();
   const c = detail.overview;
   const rows = facets.filter((r) => r.country_iso2 === iso2);
   const total = rows.reduce((n, r) => n + r.institutions, 0);
   const universities = rows.filter((r) => r.school_type_code === 'higher_ed_university').reduce((n, r) => n + r.institutions, 0);
-  const statCount =
-    1 +
-    (universities > 0 ? 1 : 0) +
-    [c.compulsory_years, c.public_spending_pct_gdp, c.private_enrollment_pct, c.academic_year_start_month].filter((v) => v != null && v !== 0).length;
+  const indicators: { def: IndicatorDef; value: string; year: number | null }[] = [
+    c.compulsory_years != null
+      ? {
+          def: INDICATOR.compulsory_years,
+          value: `${c.compulsory_years}${c.compulsory_start_age != null && c.compulsory_end_age != null ? ` (ages ${c.compulsory_start_age}–${c.compulsory_end_age})` : ''}`,
+          year: null,
+        }
+      : null,
+    c.public_spending_pct_gdp != null
+      ? { def: INDICATOR.public_spending_pct_gdp, value: `${Number(c.public_spending_pct_gdp).toFixed(1)}%`, year: c.public_spending_year }
+      : null,
+    c.private_enrollment_pct != null
+      ? { def: INDICATOR.private_enrollment_pct, value: `${Number(c.private_enrollment_pct).toFixed(1)}%`, year: c.private_enrollment_year }
+      : null,
+    detail.literacy ? { def: INDICATOR.literacy_rate_pct, value: `${detail.literacy.pct.toFixed(1)}%`, year: detail.literacy.year } : null,
+  ].filter((x): x is { def: IndicatorDef; value: string; year: number | null } => !!x);
+  const managementTotal = management.reduce((n, m) => n + m.institutions, 0);
 
   const byState = new Map<string, { label: string; value: number; code: string }>();
   const byType = new Map<string, { label: string; value: number; code: string }>();
@@ -86,33 +99,43 @@ async function Country({ params }: { params: Params }) {
         </div>
       </header>
 
-      {/* Key numbers: only figures we have */}
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Institutions listed" value={total.toLocaleString('en')} sub="Browse all" href={`/search?country=${iso2}`} wide={statCount % 2 === 1} />
-        {universities > 0 && <Stat label="Universities" value={universities.toLocaleString('en')} href={`/search?country=${iso2}&type=higher_ed_university`} sub="Browse" />}
-        {c.compulsory_years != null && (
-          <Stat
-            label="Compulsory education"
-            value={`${c.compulsory_years} years`}
-            sub={c.compulsory_start_age != null && c.compulsory_end_age != null ? `Ages ${c.compulsory_start_age}–${c.compulsory_end_age}` : undefined}
-          />
-        )}
-        {c.public_spending_pct_gdp != null && (
-          <Stat
-            label="Public spending on education"
-            value={`${Number(c.public_spending_pct_gdp).toFixed(1)}% of GDP`}
-            sub={c.public_spending_year ? `World Bank, ${c.public_spending_year}` : undefined}
-          />
-        )}
-        {c.private_enrollment_pct != null && (
-          <Stat
-            label="Primary pupils in private schools"
-            value={`${Number(c.private_enrollment_pct).toFixed(1)}%`}
-            sub={c.private_enrollment_year ? String(c.private_enrollment_year) : undefined}
-          />
-        )}
-        {c.academic_year_start_month && <Stat label="School year starts" value={MONTHS[c.academic_year_start_month - 1]} />}
+      {/* Directory counts (records we hold) */}
+      <section aria-label="Institutions in the directory" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Institutions listed" value={total.toLocaleString('en')} sub="Browse all" href={`/search?country=${iso2}`} />
+        <Stat label="Universities" value={universities.toLocaleString('en')} sub="Browse" href={`/search?country=${iso2}&type=higher_ed_university`} />
+        <Stat label="Colleges & institutes" value={(total - universities).toLocaleString('en')} sub="Browse" href={`/search?country=${iso2}&type=higher_ed_college`} />
+        <Stat label="States / regions covered" value={String(byState.size)} />
       </section>
+
+      {/* Education indicators: value, year, definition, source */}
+      {indicators.length > 0 && (
+        <section aria-labelledby="ind-title" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <h2 id="ind-title" className="section-title">
+              Education indicators
+            </h2>
+            <Link href={`/education-systems?c=${iso2}`} className="link text-sm">
+              Compare with other countries
+            </Link>
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {indicators.map(({ def, value, year }) => (
+              <li key={def.key} className="card flex flex-col p-4 sm:p-5">
+                <p className="text-xs font-medium text-muted">{def.label}</p>
+                <p className="mt-1.5 text-2xl font-semibold tracking-tight text-navy-900">{value}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {def.unit}
+                  {year ? ` · ${year}` : ''}
+                </p>
+                <p className="mt-3 flex-1 text-xs leading-relaxed text-muted">{def.definition}</p>
+                <a href={def.sourceUrl} target="_blank" rel="noopener noreferrer" className="link mt-2 text-xs">
+                  {def.source}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {detail.profileText && (
         <section className="card p-6">
@@ -170,12 +193,41 @@ async function Country({ params }: { params: Params }) {
           <div className="card min-w-0 p-6">
             <h2 className="mb-3 section-title">Institutions by state / region</h2>
             <BarList rows={[...byState.values()].map((s) => ({ label: s.label, value: s.value, href: `/search?country=${iso2}&state=${s.code}` }))} max={12} />
+            {byState.size > 12 && (
+              <details className="mt-2">
+                <summary className="cursor-pointer text-sm font-medium text-brand-700 hover:underline">Show all {byState.size} states / regions</summary>
+                <div className="mt-2">
+                  <BarList
+                    rows={[...byState.values()].map((s) => ({ label: s.label, value: s.value, href: `/search?country=${iso2}&state=${s.code}` }))}
+                    max={byState.size}
+                  />
+                </div>
+              </details>
+            )}
+            {total > [...byState.values()].reduce((n, s) => n + s.value, 0) && (
+              <p className="mt-3 text-xs text-muted">
+                {(total - [...byState.values()].reduce((n, s) => n + s.value, 0)).toLocaleString('en')} institutions have no state / region on record.
+              </p>
+            )}
           </div>
           <div className="min-w-0 space-y-6">
             <div className="card p-6">
               <h2 className="mb-3 section-title">Institutions by type</h2>
               <BarList rows={[...byType.values()].map((t) => ({ label: t.label, value: t.value, href: `/search?country=${iso2}&type=${t.code}` }))} />
             </div>
+            {management.length > 0 && (
+              <div className="card p-6">
+                <h2 className="section-title">Institutions by management</h2>
+                <p className="mb-3 mt-1 text-xs text-muted">Share of the {managementTotal.toLocaleString('en')} institutions listed, as recorded by each source.</p>
+                <BarList
+                  rows={management.map((m) => ({
+                    label: `${m.label} (${Math.round((m.institutions / Math.max(1, managementTotal)) * 100)}%)`,
+                    value: m.institutions,
+                    href: m.code ? `/search?country=${iso2}&management=${m.code}` : undefined,
+                  }))}
+                />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Link href={`/search?country=${iso2}&view=map`} className="btn-accent">
                 <MapIcon className="h-4 w-4" aria-hidden /> See all on the map

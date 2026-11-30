@@ -20,11 +20,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${SITE_NAME}: discover schools, colleges and universities worldwide`,
+    default: `${SITE_NAME}: discover colleges and universities, country by country`,
     template: `%s | ${SITE_NAME}`,
   },
   description:
-    "Discover 40,000+ schools, colleges and universities on a map, explore countries and compare education systems. Free, no sign-up, built from official and open data.",
+    "Discover colleges and universities on a map, explore countries and compare education systems. Every record traced to official or open data. Free, no sign-up.",
   openGraph: { siteName: SITE_NAME, type: "website" },
   // Google Search Console ownership (public value, appears in every page's <head>).
   verification: { google: "AqAAoqCE4SfrXrExPmqeT2zuFm3rG5nkwK2bN3TlMtc" },
@@ -51,16 +51,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div>
               <p className="font-semibold text-navy-900">{SITE_NAME}</p>
               <p className="mt-2 max-w-sm leading-relaxed">
-                Discover schools, colleges and universities and understand how education works around the world. Built from official and open data.
+                Discover colleges and universities and understand how education works in each country. Built from official and open data, with sources on every record.
               </p>
             </div>
             <nav aria-label="Footer">
               <p className="mb-2 font-semibold text-navy-900">Explore</p>
               <ul className="space-y-1.5">
                 <li><Link href="/search" className="hover:text-navy-900">Discover</Link></li>
-                <li><Link href="/countries" className="hover:text-navy-900">Explore countries</Link></li>
-                <li><Link href="/education-systems" className="hover:text-navy-900">Education systems</Link></li>
+                <li><Link href="/countries" className="hover:text-navy-900">Countries</Link></li>
+                <li><Link href="/education-systems" className="hover:text-navy-900">Compare education systems</Link></li>
                 <li><Link href="/shortlist" className="hover:text-navy-900">My shortlist</Link></li>
+                <li><Link href="/methodology" className="hover:text-navy-900">Data &amp; methodology</Link></li>
               </ul>
             </nav>
             <div>

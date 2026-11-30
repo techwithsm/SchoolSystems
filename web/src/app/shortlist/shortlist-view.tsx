@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { Bookmark, Check, GitCompareArrows, Link2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bookmark, Check, GitCompareArrows, Link2, StickyNote, X } from 'lucide-react';
 import { useShortlist } from '@/components/shortlist';
 import { institutionHref } from '@/lib/text';
 
@@ -80,6 +80,7 @@ export function ShortlistView() {
                   {i.name}
                 </Link>
                 <p className="truncate text-sm text-muted">{i.place}</p>
+                <NoteField id={i.id} name={i.name} />
               </div>
               <button type="button" onClick={() => toggle(i)} className="rounded-md p-1 text-muted hover:bg-subtle hover:text-red-700" aria-label={`Remove ${i.name}`}>
                 <X className="h-4 w-4" aria-hidden />
@@ -88,6 +89,62 @@ export function ShortlistView() {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+const NOTES_KEY = 'ssd.notes.v1';
+
+function readNotes(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(NOTES_KEY) ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A private note on a saved institution (this browser only, like the shortlist). */
+function NoteField({ id, name }: { id: string; name: string }) {
+  const [note, setNote] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setNote(readNotes()[id] ?? ''), 0);
+    return () => clearTimeout(t);
+  }, [id]);
+  const save = (v: string) => {
+    setNote(v);
+    try {
+      const all = readNotes();
+      if (v.trim()) all[id] = v.slice(0, 500);
+      else delete all[id];
+      localStorage.setItem(NOTES_KEY, JSON.stringify(all));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  if (note === null) return null;
+  if (!open && !note)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+        <StickyNote className="h-3.5 w-3.5" aria-hidden /> Add a note
+      </button>
+    );
+  return (
+    <div className="mt-2">
+      <label htmlFor={`note-${id}`} className="sr-only">
+        Note about {name}
+      </label>
+      <textarea
+        id={`note-${id}`}
+        defaultValue={note}
+        onBlur={(e) => save(e.currentTarget.value)}
+        maxLength={500}
+        rows={2}
+        placeholder="e.g. Visit in March, ask about hostel"
+        className="input text-xs"
+        autoFocus={open && !note}
+      />
     </div>
   );
 }

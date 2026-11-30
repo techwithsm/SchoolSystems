@@ -27,14 +27,14 @@ import { SortSelect } from './toolbar';
 const fmt = new Intl.NumberFormat('en');
 
 export const metadata: Metadata = {
-  title: 'Discover schools, colleges and universities',
+  title: 'Discover colleges and universities',
   description: 'Search and filter institutions by name, country, state, city, type and management, side by side with an interactive map.',
 };
 
 export default function SearchPage({ searchParams }: PageProps<'/search'>) {
   return (
     <main>
-      <h1 className="sr-only">Discover schools, colleges and universities</h1>
+      <h1 className="sr-only">Discover colleges and universities</h1>
       <Suspense fallback={<LoadingShell />}>
         <SearchArea searchParams={searchParams} />
       </Suspense>
@@ -81,7 +81,8 @@ async function SearchArea({ searchParams }: { searchParams: PageProps<'/search'>
   const searchKey = filtersToHref({ ...filters, sel: '', page: 1, view: 'list' });
   // Form re-created only when a non-text filter changes (typing keeps focus).
   const formKey = [filters.country, filters.state, filters.type, filters.management, filters.sort, filters.near?.lat].join('|');
-  const mapQuery = searchKey.split('?')[1] ?? '';
+  // The map shows every match; "Search this area" only narrows the list (so the map does not reload).
+  const mapQuery = filtersToHref({ ...filters, sel: '', page: 1, view: 'list', area: null }).split('?')[1] ?? '';
 
   const panel = (
     <div className="space-y-4 p-4 lg:p-5">
@@ -181,6 +182,16 @@ function ActiveFilters({ filters, options, management }: { filters: Filters; opt
     chips.push({ key: 'management', label: label(management, filters.management), href: filtersToHref(filters, { ...reset, management: '' }) });
   if (filters.near)
     chips.push({ key: 'near', label: 'Near my location', href: filtersToHref(filters, { ...reset, near: null, sort: filters.q ? 'relevance' : 'name' }) });
+  if (filters.near && filters.radius)
+    chips.push({ key: 'km', label: `Within ${filters.radius} km`, href: filtersToHref(filters, { ...reset, radius: null }) });
+  if (filters.yearFrom || filters.yearTo)
+    chips.push({
+      key: 'years',
+      label: filters.yearFrom && filters.yearTo ? `Est. ${filters.yearFrom}–${filters.yearTo}` : filters.yearFrom ? `Est. ${filters.yearFrom} or later` : `Est. ${filters.yearTo} or earlier`,
+      href: filtersToHref(filters, { ...reset, yearFrom: null, yearTo: null }),
+    });
+  if (filters.web) chips.push({ key: 'web', label: 'Has a website', href: filtersToHref(filters, { ...reset, web: false }) });
+  if (filters.area) chips.push({ key: 'area', label: 'In the map area', href: filtersToHref(filters, { ...reset, area: null }) });
   if (chips.length === 0) return null;
 
   return (

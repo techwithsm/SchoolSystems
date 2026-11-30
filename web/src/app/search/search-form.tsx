@@ -4,6 +4,7 @@ import Form from 'next/form';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import type { Filters, Option } from '@/lib/directory';
+import { RADII } from '@/lib/radii';
 
 interface Props {
   filters: Filters;
@@ -25,7 +26,7 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const qRef = useRef<HTMLInputElement>(null);
   const placeRef = useRef<HTMLInputElement>(null);
-  const advancedActive = !!(filters.place || filters.management);
+  const advancedActive = !!(filters.place || filters.management || filters.web || filters.yearFrom || filters.yearTo || filters.radius);
   const [showMore, setShowMore] = useState(advancedActive);
 
   // The form is not re-created on every search (typing would lose focus), so
@@ -73,6 +74,7 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
       {filters.near && <input type="hidden" name="near" value={`${filters.near.lat},${filters.near.lng}`} />}
       {filters.sort !== (filters.near ? 'nearest' : filters.q ? 'relevance' : 'name') && <input type="hidden" name="sort" value={filters.sort} />}
       {filters.view === 'map' && <input type="hidden" name="view" value="map" />}
+      {filters.area && <input type="hidden" name="area" value={`${filters.area.s},${filters.area.w},${filters.area.n},${filters.area.e}`} />}
 
       <div className="relative">
         <label htmlFor="q" className="sr-only">
@@ -185,6 +187,64 @@ export function SearchForm({ filters, countries, states, types, management }: Pr
               ))}
             </select>
           </div>
+          <fieldset className="sm:col-span-2">
+            <legend className="label">Year established</legend>
+            <div className="flex items-center gap-2">
+              <label htmlFor="f-from" className="sr-only">
+                From year
+              </label>
+              <input
+                id="f-from"
+                name="from"
+                type="number"
+                inputMode="numeric"
+                min={1000}
+                max={2100}
+                placeholder="From"
+                defaultValue={filters.yearFrom ?? ''}
+                onBlur={(e) => e.currentTarget.value !== String(filters.yearFrom ?? '') && e.currentTarget.form?.requestSubmit()}
+                className="input"
+              />
+              <span className="text-muted" aria-hidden>
+                –
+              </span>
+              <label htmlFor="f-to" className="sr-only">
+                To year
+              </label>
+              <input
+                id="f-to"
+                name="to"
+                type="number"
+                inputMode="numeric"
+                min={1000}
+                max={2100}
+                placeholder="To"
+                defaultValue={filters.yearTo ?? ''}
+                onBlur={(e) => e.currentTarget.value !== String(filters.yearTo ?? '') && e.currentTarget.form?.requestSubmit()}
+                className="input"
+              />
+            </div>
+            <p className="mt-1 text-xs text-muted">Institutions without a recorded year are left out when you set a year.</p>
+          </fieldset>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-ink sm:col-span-2">
+            <input type="checkbox" name="web" value="1" defaultChecked={filters.web} onChange={submit} className="h-4 w-4 accent-brand-600" />
+            Has a working website
+          </label>
+          {filters.near && (
+            <div className="sm:col-span-2">
+              <label htmlFor="f-km" className="label">
+                Distance from your location
+              </label>
+              <select id="f-km" name="km" defaultValue={filters.radius ?? ''} onChange={submit} className="input">
+                <option value="">Any distance</option>
+                {RADII.map((r) => (
+                  <option key={r} value={r}>
+                    Within {r} km
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 

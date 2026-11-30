@@ -114,6 +114,19 @@ async function Detail({ params }: { params: Params }) {
               </li>
             </>
           )}
+          {(d.city ?? d.district) && (
+            <>
+              <li aria-hidden>/</li>
+              <li>
+                <Link
+                  href={`/search?country=${d.country_iso2}${d.subdivision_code ? `&state=${d.subdivision_code}` : ''}&place=${encodeURIComponent((d.city ?? d.district)!)}`}
+                  className="hover:text-ink hover:underline"
+                >
+                  {d.city ?? d.district}
+                </Link>
+              </li>
+            </>
+          )}
         </ol>
       </nav>
       <InstitutionDetailView d={d} nearby={nearby} similar={similar} now={now} hrefFor={(other, name) => institutionHref(other, name)} />

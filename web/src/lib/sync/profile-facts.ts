@@ -137,7 +137,9 @@ export async function applyProfileFacts(
         });
         continue;
       }
-      if (yearCol && curYear !== null && f.year !== null && Number(curYear) > f.year) continue;
+      // An older year is skipped, unless the value is the same: then the same
+      // source is correcting the reference year (a carried-forward value).
+      if (yearCol && curYear !== null && f.year !== null && Number(curYear) > f.year && !sameValue(curValue, f.value)) continue;
     }
 
     const patch = patches.get(f.countryIso2) ?? {};

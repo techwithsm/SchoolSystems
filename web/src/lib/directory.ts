@@ -2,6 +2,10 @@ import 'server-only';
 import { cache } from 'react';
 import { cacheLife, cacheTag } from 'next/cache';
 import { createPublicClient } from '@/lib/supabase/public';
+import { sourceKind } from '@/lib/provenance';
+import { RADII } from '@/lib/radii';
+
+export { RADII };
 import { titleCase } from '@/lib/text';
 
 /** Cache tag for directory filter data; cleared after an admin sync. */
@@ -41,7 +45,13 @@ export interface Filters {
   view: 'list' | 'map';
   page: number;
   sel: string; // id of the institution shown in the detail panel ('' = none)
+  web: boolean; // only institutions with a checked website
+  yearFrom: number | null; // year established, inclusive
+  yearTo: number | null;
+  radius: number | null; // km around `near`
+  area: { s: number; w: number; n: number; e: number } | null; // visible map area ("Search this area")
 }
+
 
 type RawParams = Record<string, string | string[] | undefined>;
 
@@ -62,6 +72,18 @@ function parseNear(v: string): Filters['near'] {
   const lat = Number(m[1]);
   const lng = Number(m[2]);
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: Math.round(lat * 1e4) / 1e4, lng: Math.round(lng * 1e4) / 1e4 } : null;
+}
+
+function parseYear(v: string): number | null {
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) && n >= 1000 && n <= 2100 ? n : null;
+}
+
+function parseArea(v: string): Filters['area'] {
+  const parts = v.split(',').map(Number);
+  if (parts.length !== 4 || parts.some((x) => !Number.isFinite(x))) return null;
+  const [s, w, n, e] = parts.map((x) => Math.round(x * 1e4) / 1e4);
+  return Math.abs(s) <= 90 && Math.abs(n) <= 90 && s < n && Math.abs(w) <= 180 && Math.abs(e) <= 180 ? { s, w, n, e } : null;
 }
 
 /** Untrusted URL params -> safe, validated filters. Invalid values are dropped. */
@@ -96,11 +118,20 @@ export function parseFilters(params: RawParams): Filters {
     view: first(params.view) === 'map' ? 'map' : 'list',
     page: Number.isFinite(page) && page >= 1 ? Math.min(page, MAX_PAGE) : 1,
     sel: isUuid(first(params.sel)) ? first(params.sel).toLowerCase() : '',
+    web: first(params.web) === '1',
+    ...(() => {
+      let yearFrom = parseYear(first(params.from));
+      let yearTo = parseYear(first(params.to));
+      if (yearFrom && yearTo && yearFrom > yearTo) [yearFrom, yearTo] = [yearTo, yearFrom];
+      return { yearFrom, yearTo };
+    })(),
+    radius: near && (RADII as readonly number[]).includes(Number(first(params.km))) ? Number(first(params.km)) : null,
+    area: parseArea(first(params.area)),
   };
 }
 
 export function hasAnyFilter(f: Filters): boolean {
-  return !!(f.q || f.country || f.state || f.place || f.type || f.management || f.near);
+  return !!(f.q || f.country || f.state || f.place || f.type || f.management || f.near || f.web || f.yearFrom || f.yearTo || f.area);
 }
 
 /** URL of the search page for these filters, with overrides. Empty values are omitted. */
@@ -111,6 +142,11 @@ export function filtersToHref(f: Filters, overrides: Partial<Filters> = {}): str
     if (merged[key]) sp.set(key, merged[key]);
   }
   if (merged.near) sp.set('near', `${merged.near.lat},${merged.near.lng}`);
+  if (merged.near && merged.radius) sp.set('km', String(merged.radius));
+  if (merged.web) sp.set('web', '1');
+  if (merged.yearFrom) sp.set('from', String(merged.yearFrom));
+  if (merged.yearTo) sp.set('to', String(merged.yearTo));
+  if (merged.area) sp.set('area', `${merged.area.s},${merged.area.w},${merged.area.n},${merged.area.e}`);
   const defaultSort = merged.near ? 'nearest' : merged.q ? 'relevance' : 'name';
   if (merged.sort !== defaultSort) sp.set('sort', merged.sort);
   if (merged.view === 'map') sp.set('view', 'map');
@@ -295,6 +331,16 @@ async function searchFallback(f: Filters): Promise<{ rows: InstitutionRow[]; tot
   return { rows: ((data ?? []) as unknown as InstitutionRow[]).map(withTitleCaseLabels), total: count ?? 0 };
 }
 
+/** Optional filters added in migration 15 (only sent when used, so older databases keep working). */
+function advancedParams(f: Filters) {
+  return {
+    ...(f.web ? { p_has_website: true } : {}),
+    ...(f.yearFrom ? { p_year_from: f.yearFrom } : {}),
+    ...(f.yearTo ? { p_year_to: f.yearTo } : {}),
+    ...(f.near && f.radius ? { p_radius_km: f.radius } : {}),
+  };
+}
+
 export async function searchInstitutions(f: Filters): Promise<{ rows: InstitutionRow[]; total: number }> {
   const { data, error } = await createPublicClient()
     .schema('edu')
@@ -310,6 +356,8 @@ export async function searchInstitutions(f: Filters): Promise<{ rows: Institutio
       p_lng: f.near?.lng ?? null,
       p_limit: PAGE_SIZE,
       p_offset: (f.page - 1) * PAGE_SIZE,
+      ...advancedParams(f),
+      ...(f.area ? { p_south: f.area.s, p_west: f.area.w, p_north: f.area.n, p_east: f.area.e } : {}),
     });
   if (missingFunction(error)) return searchFallback(f);
   if (error) throw new Error(`Search failed: ${error.message}`);
@@ -374,6 +422,9 @@ export async function getMapPoints(f: Filters): Promise<{ points: MapPoint[]; ca
     p_management: f.management || null,
     p_q: f.q || null,
     p_limit: LIMIT,
+    ...(f.place ? { p_place: f.place } : {}),
+    ...advancedParams(f),
+    ...(f.near && f.radius ? { p_lat: f.near.lat, p_lng: f.near.lng } : {}),
   });
   if (missingFunction(error)) {
     // Before migration 12: read the view directly, page by page.
@@ -441,6 +492,9 @@ export interface InstitutionDetail extends InstitutionRow {
     phone_source: string | null;
     email_source: string | null;
     address_source?: string | null;
+    created_at?: string | null;
+    updated_at?: string | null;
+    website_status?: string | null;
   } | null;
 }
 
@@ -476,13 +530,13 @@ export const getInstitution = cache(async (id: string): Promise<InstitutionDetai
     db
       .schema('edu')
       .from('schools')
-      .select('website_checked_at, website_found_by, phone_source, email_source, address_source')
+      .select('website_checked_at, website_found_by, phone_source, email_source, address_source, created_at, updated_at, website_status')
       .eq('id', id)
       .maybeSingle()
       .then((r) =>
         // Before migration 13 there is no address_source column.
         r.error
-          ? db.schema('edu').from('schools').select('website_checked_at, website_found_by, phone_source, email_source').eq('id', id).maybeSingle()
+          ? db.schema('edu').from('schools').select('website_checked_at, website_found_by, phone_source, email_source, created_at, updated_at').eq('id', id).maybeSingle()
           : r,
       ),
   ]);
@@ -625,4 +679,58 @@ export async function getCountryDetail(iso2: string): Promise<CountryDetail | nu
     ),
     literacy: p?.literacy_rate_pct != null ? { pct: Number(p.literacy_rate_pct), year: p.literacy_rate_year } : null,
   };
+}
+
+// -----------------------------------------------------------------------------
+// Country breakdowns and data-quality figures (migration 15 views)
+// -----------------------------------------------------------------------------
+
+export interface ManagementCount {
+  label: string;
+  code: string | null;
+  institutions: number;
+}
+
+/** Institutions of one country by management type ([] before migration 15). */
+export async function getCountryManagement(iso2: string): Promise<ManagementCount[]> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(DIRECTORY_CACHE_TAG);
+  const { data, error } = await createPublicClient()
+    .schema('edu')
+    .from('v_country_management')
+    .select('management_label, management_type_code, institutions')
+    .eq('country_iso2', iso2);
+  if (error) return [];
+  return (data ?? [])
+    .map((r) => ({ label: titleCase(r.management_label) ?? r.management_label, code: r.management_type_code, institutions: r.institutions }))
+    .sort((a, b) => b.institutions - a.institutions);
+}
+
+export interface SourceMix {
+  /** Institutions by kind of source, all active countries. */
+  official: number;
+  international: number;
+  institution: number;
+  open: number;
+  none: number;
+  reviewed: number;
+  lastUpdated: string | null;
+}
+
+/** Where the published records come from (null before migration 15). */
+export async function getSourceMix(): Promise<SourceMix | null> {
+  'use cache';
+  cacheLife('hours');
+  cacheTag(DIRECTORY_CACHE_TAG);
+  const { data, error } = await createPublicClient().schema('edu').from('v_source_mix').select('source_type_code, institutions, reviewed, last_updated');
+  if (error || !data) return null;
+  const mix: SourceMix = { official: 0, international: 0, institution: 0, open: 0, none: 0, reviewed: 0, lastUpdated: null };
+  for (const r of data) {
+    if (r.source_type_code === 'none') mix.none += r.institutions;
+    else mix[sourceKind(r.source_type_code)] += r.institutions;
+    mix.reviewed += r.reviewed;
+    if (r.last_updated && (!mix.lastUpdated || r.last_updated > mix.lastUpdated)) mix.lastUpdated = r.last_updated;
+  }
+  return mix;
 }

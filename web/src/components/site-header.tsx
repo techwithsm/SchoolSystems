@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BookOpen, Bookmark, Compass, Globe2, GraduationCap, Menu, X } from 'lucide-react';
+import { BookOpen, Bookmark, Compass, Globe2, GraduationCap, Menu, ShieldCheck, X } from 'lucide-react';
 import { useShortlist } from './shortlist';
 
 const NAV = [
   { href: '/search', label: 'Discover', icon: Compass, match: (p: string) => p.startsWith('/search') || p.startsWith('/institutions') },
-  { href: '/countries', label: 'Explore Countries', icon: Globe2, match: (p: string) => p.startsWith('/countries') },
-  { href: '/education-systems', label: 'Education Systems', icon: BookOpen, match: (p: string) => p.startsWith('/education-systems') },
+  { href: '/countries', label: 'Countries', icon: Globe2, match: (p: string) => p.startsWith('/countries') },
+  { href: '/education-systems', label: 'Compare', icon: BookOpen, match: (p: string) => p.startsWith('/education-systems') || p.startsWith('/compare') },
+  { href: '/methodology', label: 'Data & Methodology', icon: ShieldCheck, match: (p: string) => p.startsWith('/methodology') },
 ];
 
 /** Site header with the active page highlighted (reads the URL: render inside <Suspense>). */
@@ -34,7 +35,7 @@ function HeaderView({ pathname }: { pathname: string }) {
     return () => window.removeEventListener('popstate', close);
   }, []);
 
-  const shortlistActive = pathname.startsWith('/shortlist') || pathname.startsWith('/compare');
+  const shortlistActive = pathname.startsWith('/shortlist');
 
   return (
     <header className="sticky top-0 z-[1100] h-[var(--header-h)] border-b border-white/10 bg-navy-950 text-white">

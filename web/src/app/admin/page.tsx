@@ -62,6 +62,8 @@ async function AdminArea() {
       </div>
       <SyncPanel sources={listSourceInfo()} />
       <Corrections />
+      <DataQuality />
+      <Duplicates />
       <RecentRuns />
     </div>
   );
@@ -184,5 +186,101 @@ function SignOut() {
         Sign out
       </button>
     </form>
+  );
+}
+
+/** Per-country data-quality figures (migration 15 view; hidden before it exists). */
+async function DataQuality() {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase.schema('edu').from('v_data_quality').select('*').order('institutions', { ascending: false });
+  if (error || !data?.length) return null;
+  const cols: [string, string][] = [
+    ['institutions', 'Records'],
+    ['missing_state', 'No state'],
+    ['missing_location', 'No map location'],
+    ['missing_website', 'No website'],
+    ['website_unchecked', 'Website not checked yet'],
+    ['broken_website', 'Website broken'],
+    ['wrong_website', 'Website not theirs'],
+    ['missing_contact', 'No phone or email'],
+    ['stale', 'Not updated for 1 year'],
+  ];
+  return (
+    <section>
+      <h2 className="mb-2 text-lg font-semibold">Data quality by country</h2>
+      <div className="overflow-x-auto rounded-lg border border-zinc-200">
+        <table className="w-full min-w-[720px] text-xs">
+          <thead className="bg-zinc-50 text-left text-zinc-500">
+            <tr>
+              <th className="px-2 py-1.5">Country</th>
+              {cols.map(([, label]) => (
+                <th key={label} className="px-2 py-1.5 text-right">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((r: Record<string, number | string>) => (
+              <tr key={String(r.country_iso2)} className="border-t border-zinc-100">
+                <td className="px-2 py-1.5 font-medium">{String(r.country_iso2)}</td>
+                {cols.map(([k]) => (
+                  <td key={k} className="px-2 py-1.5 text-right tabular-nums">
+                    {Number(r[k]).toLocaleString('en')}
+                    {k !== 'institutions' && Number(r.institutions) > 0 && (
+                      <span className="text-zinc-400"> ({Math.round((Number(r[k]) / Number(r.institutions)) * 100)}%)</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Possible duplicate records, for a person to review (nothing is merged automatically). */
+async function Duplicates() {
+  const supabase = await createUserClient();
+  const { data, error } = await supabase
+    .schema('edu')
+    .from('v_duplicate_candidates')
+    .select('reason, country_iso2, match_key, records, ids, names')
+    .eq('reason', 'same name')
+    .order('records', { ascending: false })
+    .limit(40);
+  if (error) return null;
+  const items = (data ?? []) as { reason: string; country_iso2: string; match_key: string; records: number; ids: string[]; names: string[] }[];
+  return (
+    <section>
+      <h2 className="mb-1 text-lg font-semibold">Possible duplicates</h2>
+      <p className="mb-2 text-sm text-zinc-500">
+        Same simplified name in the same country and state (largest groups first). Campuses of one institution often share a name: check before merging.
+      </p>
+      {items.length === 0 ? (
+        <p className="text-zinc-500">No candidates.</p>
+      ) : (
+        <ul className="space-y-2 text-sm">
+          {items.map((g) => (
+            <li key={`${g.country_iso2}-${g.match_key}`} className="rounded-lg border border-zinc-200 bg-white p-3">
+              <p className="text-xs text-zinc-500">
+                {g.country_iso2} · {g.records} records
+              </p>
+              <ul className="mt-1 list-disc pl-5">
+                {g.ids.slice(0, 6).map((id, i) => (
+                  <li key={id}>
+                    <Link href={`/institutions/${id}`} target="_blank" className="text-brand-700 underline">
+                      {g.names[i]}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

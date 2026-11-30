@@ -4,7 +4,8 @@ import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Maximize2, Search } from 'lucide-react';
 import { useDiscovery } from '@/app/search/discovery';
 import { typeStyle } from '../type-style';
 import { MapPreview } from './map-preview';
@@ -40,6 +41,23 @@ export function InstitutionsMap({
   const [status, setStatus] = useState<'loading' | 'ready' | 'empty' | 'error'>('loading');
   const [info, setInfo] = useState<{ count: number; capped: boolean } | null>(null);
   const [pointIds, setPointIds] = useState<Set<string>>(() => new Set());
+  // The visitor moved the map: offer to narrow the list to the visible area.
+  const [moved, setMoved] = useState(false);
+  const router = useRouter();
+
+  const searchThisArea = useCallback(() => {
+    const m = lib.current?.map;
+    if (!m) return;
+    const b = m.getBounds();
+    const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
+    const wrap = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+    const url = new URL(window.location.href);
+    url.searchParams.set('area', [r4(b.getSouth()), r4(wrap(b.getWest())), r4(b.getNorth()), r4(wrap(b.getEast()))].join(','));
+    url.searchParams.delete('page');
+    url.searchParams.delete('sel');
+    setMoved(false);
+    router.push(`${url.pathname}?${url.searchParams}`, { scroll: false });
+  }, [router]);
 
   // Leaflet objects live outside React state.
   const lib = useRef<{
@@ -115,6 +133,12 @@ export function InstitutionsMap({
       }
       map.addLayer(cluster);
       map.on('click', () => selectRef.current(null, 'map'));
+      // Only moves made by the visitor (drag, wheel, pinch, +/-) count.
+      map.on('dragend', () => setMoved(true));
+      ref.current.addEventListener('wheel', () => setMoved(true), { passive: true });
+      map.on('zoomstart', (e) => {
+        if ((e as unknown as { originalEvent?: Event }).originalEvent || map.getContainer().matches(':hover')) setMoved(true);
+      });
 
       let bounds: import('leaflet').LatLngBounds | null = null;
       if (body.points.length) {
@@ -227,6 +251,14 @@ export function InstitutionsMap({
           </div>
           <button type="button" onClick={fitAll} className="pointer-events-auto icon-btn h-8 w-8 shadow-[var(--shadow-card)]" title="Show all results" aria-label="Show all results on the map">
             <Maximize2 className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {status === 'ready' && moved && (
+        <div className="absolute left-1/2 top-16 z-[550] -translate-x-1/2">
+          <button type="button" onClick={searchThisArea} className="btn-primary btn-sm rounded-full px-4 py-2 shadow-[var(--shadow-overlay)]">
+            <Search className="h-3.5 w-3.5" aria-hidden /> Search this area
           </button>
         </div>
       )}
