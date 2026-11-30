@@ -197,11 +197,11 @@ async function Countries() {
           Browse by country
         </h2>
         <Link href="/countries" className="link inline-flex items-center gap-1 text-sm">
-          All countries <ArrowRight className="h-4 w-4" aria-hidden />
+          All {s.countries.length} countries <ArrowRight className="h-4 w-4" aria-hidden />
         </Link>
       </div>
       <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {s.countries.map((c) => (
+        {s.countries.slice(0, 9).map((c) => (
           <li key={c.iso2}>
             <Link href={`/countries/${c.iso2.toLowerCase()}`} className="card-interactive group flex items-center gap-4 p-5">
               <CountryMark iso2={c.iso2} />

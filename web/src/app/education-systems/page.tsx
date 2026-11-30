@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { ArrowRight, Check, Info, Plus } from 'lucide-react';
+import { ArrowRight, Info, Plus, X } from 'lucide-react';
 import { CountryMark } from '@/components/country-mark';
 import { EducationTimeline } from '@/components/education-timeline';
 import { SkeletonBlock } from '@/components/skeletons';
@@ -56,7 +56,8 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
   const inst = new Map(stats.countries.map((c) => [c.iso2, c]));
   const known = new Set(countries.map((c) => c.iso2));
   const raw = (Array.isArray(sp.c) ? sp.c.join(',') : (sp.c ?? '')).toUpperCase();
-  let picked = [...new Set(raw.split(',').filter((x) => known.has(x)))].slice(0, MAX_COMPARE);
+  const add = (Array.isArray(sp.add) ? sp.add[0] : (sp.add ?? '')).toUpperCase();
+  let picked = [...new Set([...raw.split(','), add].filter((x) => known.has(x)))].slice(0, MAX_COMPARE);
   if (!picked.length) {
     // Default: the three countries with the most institutions.
     picked = [...countries]
@@ -65,6 +66,9 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
       .map((c) => c.iso2);
   }
   const details = (await Promise.all(picked.map((iso) => getCountryDetail(iso).catch(() => null)))).filter((d): d is CountryDetail => !!d);
+  const byContinent = [...countries.reduce((m, c) => m.set(c.continent_name, [...(m.get(c.continent_name) ?? []), c]), new Map<string, CountryOverview[]>())]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([k, list]) => [k, [...list].sort((a, b) => a.name.localeCompare(b.name))] as const);
   const hrefWith = (list: string[]) => (list.length ? `/education-systems?c=${list.join(',')}` : '/education-systems');
   const maxSpend = Math.max(1, ...countries.map((c) => Number(c.public_spending_pct_gdp ?? 0)));
   const maxYears = Math.max(15, ...details.map((d) => d.overview.compulsory_years ?? 0));
@@ -128,33 +132,53 @@ async function Compare({ searchParams }: { searchParams: PageProps<'/education-s
         <h2 id="pick-title" className="text-sm font-semibold text-ink">
           Countries to compare <span className="font-normal text-muted">({picked.length} of {MAX_COMPARE})</span>
         </h2>
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {countries.map((c) => {
-            const on = picked.includes(c.iso2);
-            const full = !on && picked.length >= MAX_COMPARE;
-            const next = on ? picked.filter((x) => x !== c.iso2) : [...picked, c.iso2];
-            return (
-              <li key={c.iso2}>
-                {full ? (
-                  <span className="chip cursor-not-allowed py-1.5 opacity-50" title={`Up to ${MAX_COMPARE} countries`}>
-                    {c.name}
-                  </span>
-                ) : (
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <ul className="flex flex-wrap gap-2">
+            {picked.map((iso) => {
+              const c = countries.find((x) => x.iso2 === iso)!;
+              return (
+                <li key={iso}>
                   <Link
-                    href={hrefWith(next)}
+                    href={hrefWith(picked.filter((x) => x !== iso))}
                     scroll={false}
-                    aria-pressed={on}
-                    aria-label={`${on ? 'Remove' : 'Add'} ${c.name}`}
-                    className={`${on ? 'chip-active' : 'chip hover:bg-subtle'} py-1.5`}
+                    aria-label={`Remove ${c.name}`}
+                    className="chip-active py-1.5 hover:bg-brand-100"
                   >
                     {c.name}
-                    {on ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Plus className="h-3.5 w-3.5 text-muted" aria-hidden />}
+                    <X className="h-3.5 w-3.5" aria-hidden />
                   </Link>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+          {picked.length < MAX_COMPARE && (
+            <form action="/education-systems" className="flex shrink-0 gap-2">
+              {picked.length > 0 && <input type="hidden" name="c" value={picked.join(',')} />}
+              <label htmlFor="add-country" className="sr-only">
+                Add a country
+              </label>
+              <select id="add-country" name="add" required defaultValue="" className="input w-auto py-1.5">
+                <option value="" disabled>
+                  Add a country…
+                </option>
+                {byContinent.map(([continent, list]) => (
+                  <optgroup key={continent} label={continent}>
+                    {list
+                      .filter((c) => !picked.includes(c.iso2))
+                      .map((c) => (
+                        <option key={c.iso2} value={c.iso2}>
+                          {c.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+              <button type="submit" className="btn-secondary py-1.5">
+                <Plus className="h-4 w-4" aria-hidden /> Add
+              </button>
+            </form>
+          )}
+        </div>
       </section>
 
       {details.length === 0 ? (

@@ -113,6 +113,24 @@ const CLASS_LABELS: Record<string, string> = {
   Q1336920: 'Community College',
   Q1110056: 'CEGEP',
   Q108415947: 'College of Applied Arts and Technology',
+  Q1767829: 'Comprehensive University',
+  Q3551775: 'University',
+  Q62078547: 'Public Research University',
+  Q1365560: 'University of Applied Sciences',
+  Q1143635: 'Business School',
+  Q847027: 'Grande École',
+  Q383092: 'Art Academy',
+  Q184644: 'Conservatory',
+  Q3889692: 'College of Music',
+  Q1384955: 'Veterinary School',
+  Q963908: 'Private University of Applied Sciences',
+  Q21028957: 'Hochschule',
+  Q627006: 'Teacher Training College',
+  Q3117363: 'National Engineering School',
+  Q3578166: 'École Nationale Supérieure',
+  Q1542938: 'Grand Établissement',
+  Q10273077: 'School of Architecture',
+  Q917182: 'Military Academy',
 };
 
 const ENDPOINT = 'https://query.wikidata.org/sparql';
@@ -122,7 +140,7 @@ const BATCH = 150;
 type Binding = Record<string, { value: string } | undefined>;
 
 /** POST a SPARQL query; retries timeouts/5xx/429 with backoff (busy service). */
-async function sparql(query: string, attempts = 4): Promise<Record<string, string | null>[]> {
+export async function sparql(query: string, attempts = 4): Promise<Record<string, string | null>[]> {
   let last: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -163,7 +181,7 @@ function detailsQuery(ids: string[], cfg: WikidataCountryConfig): string {
     .map((l, n) => `OPTIONAL { ?i rdfs:label ?l${n} FILTER(LANG(?l${n}) = "${l}") }`)
     .join('\n  ');
   return `
-SELECT ?i ${labelVars} (MIN(?iso) AS ?state) (MIN(?locLabel) AS ?place)
+SELECT ?i ${labelVars} (GROUP_CONCAT(DISTINCT ?iso; separator=" ") AS ?state) (MIN(?locLabel) AS ?place)
        (MIN(?inc) AS ?founded) (GROUP_CONCAT(DISTINCT ?web; separator=" ") AS ?website) (MIN(?coord) AS ?coords)
        (MIN(?ph) AS ?phone) (MIN(?em) AS ?email) (MIN(?addr) AS ?address) (MIN(?pc) AS ?postal)
 WHERE {
@@ -186,6 +204,9 @@ function parsePoint(p: string | null) {
   const m = p?.match(/^Point\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)$/);
   return m ? { lat: cleanCoord(m[2], -90, 90), lon: cleanCoord(m[1], -180, 180) } : { lat: null, lon: null };
 }
+
+/** Number of rows written by the last run of each country (read by the regional sources). */
+export const lastRowCount = new Map<string, number>();
 
 export function createWikidataHigherEdSource(cfg: WikidataCountryConfig): SyncSource {
   return {
@@ -306,9 +327,10 @@ export function createWikidataHigherEdSource(cfg: WikidataCountryConfig): SyncSo
           noName++;
           continue;
         }
-        const iso = r.state ? (cfg.isoAliases?.[r.state] ?? r.state) : null;
-        const state = iso && cfg.subdivisions[iso] ? iso : null;
-        if (r.state && !state) badState.add(r.state);
+        // Every ISO code on the way up (district, region...): keep the one we list.
+        const isos = (r.state ?? '').split(' ').filter(Boolean).map((c) => cfg.isoAliases?.[c] ?? c);
+        const state = isos.find((c) => cfg.subdivisions[c]) ?? null;
+        if (isos.length && !state) badState.add(isos[0]);
         const isDuplicate = state
           ? existingNames.has(`${normName(name)}|${state}`)
           : existingAnyState.has(normName(name));
@@ -343,6 +365,7 @@ export function createWikidataHigherEdSource(cfg: WikidataCountryConfig): SyncSo
       }
 
       await writeInstitutions(ctx, cfg.iso2, rows);
+      lastRowCount.set(cfg.iso2, rows.length);
 
       const unis = rows.filter((r) => r.school_type_code === 'higher_ed_university').length;
       ctx.warn(`Wikidata: ${unis} universities and ${rows.length - unis} colleges.`);
@@ -358,10 +381,10 @@ export function createWikidataHigherEdSource(cfg: WikidataCountryConfig): SyncSo
 // -----------------------------------------------------------------------------
 
 /** university, public/private university, research university, private non-profit. */
-const UNIVERSITY_CLASSES = ['Q3918', 'Q875538', 'Q902104', 'Q15936437', 'Q23002054'];
+export const UNIVERSITY_CLASSES = ['Q3918', 'Q875538', 'Q902104', 'Q15936437', 'Q23002054'];
 /** college, engineering school, medical school, polytechnic, school of education,
  *  university of technology, higher education institution, academy. */
-const COLLEGE_CLASSES = ['Q189004', 'Q1663017', 'Q494230', 'Q845392', 'Q2120173', 'Q1371037', 'Q38723', 'Q162633'];
+export const COLLEGE_CLASSES = ['Q189004', 'Q1663017', 'Q494230', 'Q845392', 'Q2120173', 'Q1371037', 'Q38723', 'Q162633'];
 
 // -----------------------------------------------------------------------------
 // India: institutions WITHOUT an AISHE code (the AISHE-coded ones come from the
