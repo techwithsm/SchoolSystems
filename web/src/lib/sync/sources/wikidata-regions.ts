@@ -9,7 +9,7 @@ import {
 } from './wikidata-higher-ed';
 
 /**
- * Colleges and universities of every country in Europe and Africa, from
+ * Colleges and universities of every country in Europe, Africa and the rest of the Americas, from
  * Wikidata (CC0). One source per continent runs its countries one after the
  * other; a country that fails is reported and the run continues. States /
  * provinces (first-level ISO 3166-2) are read from Wikidata too.
@@ -18,18 +18,23 @@ import {
  * Countries that end up with institutions are switched on (is_active).
  */
 
+type Continent = 'AF' | 'EU' | 'NA' | 'SA';
+
 interface CountryEntry {
   iso2: string;
   qid: string;
   iso3: string;
   num: string;
   name: string;
-  continent: 'AF' | 'EU';
+  continent: Continent;
   m49: string;
   languages: string[];
 }
 
 const REGION_NAMES: Record<string, string> = {
+  '005': 'South America',
+  '013': 'Central America',
+  '029': 'Caribbean',
   '011': 'Western Africa',
   '014': 'Eastern Africa',
   '015': 'Northern Africa',
@@ -146,11 +151,43 @@ const COUNTRIES: CountryEntry[] = [
   { iso2: 'SI', qid: 'Q215', iso3: 'SVN', num: '705', name: 'Slovenia', continent: 'EU', m49: '039', languages: ['en', 'sl', 'mul'] },
   { iso2: 'ES', qid: 'Q29', iso3: 'ESP', num: '724', name: 'Spain', continent: 'EU', m49: '039', languages: ['en', 'es', 'mul'] },
   { iso2: 'VA', qid: 'Q237', iso3: 'VAT', num: '336', name: 'Vatican City', continent: 'EU', m49: '039', languages: ['en', 'it', 'mul'] },
+  { iso2: 'BZ', qid: 'Q242', iso3: 'BLZ', num: '084', name: 'Belize', continent: 'NA', m49: '013', languages: ['en', 'mul'] },
+  { iso2: 'CR', qid: 'Q800', iso3: 'CRI', num: '188', name: 'Costa Rica', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'SV', qid: 'Q792', iso3: 'SLV', num: '222', name: 'El Salvador', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'GT', qid: 'Q774', iso3: 'GTM', num: '320', name: 'Guatemala', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'HN', qid: 'Q783', iso3: 'HND', num: '340', name: 'Honduras', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'NI', qid: 'Q811', iso3: 'NIC', num: '558', name: 'Nicaragua', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'PA', qid: 'Q804', iso3: 'PAN', num: '591', name: 'Panama', continent: 'NA', m49: '013', languages: ['en', 'es', 'mul'] },
+  { iso2: 'AG', qid: 'Q781', iso3: 'ATG', num: '028', name: 'Antigua and Barbuda', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'BS', qid: 'Q778', iso3: 'BHS', num: '044', name: 'Bahamas', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'BB', qid: 'Q244', iso3: 'BRB', num: '052', name: 'Barbados', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'CU', qid: 'Q241', iso3: 'CUB', num: '192', name: 'Cuba', continent: 'NA', m49: '029', languages: ['en', 'es', 'mul'] },
+  { iso2: 'DM', qid: 'Q784', iso3: 'DMA', num: '212', name: 'Dominica', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'DO', qid: 'Q786', iso3: 'DOM', num: '214', name: 'Dominican Republic', continent: 'NA', m49: '029', languages: ['en', 'es', 'mul'] },
+  { iso2: 'GD', qid: 'Q769', iso3: 'GRD', num: '308', name: 'Grenada', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'HT', qid: 'Q790', iso3: 'HTI', num: '332', name: 'Haiti', continent: 'NA', m49: '029', languages: ['en', 'fr', 'ht', 'mul'] },
+  { iso2: 'JM', qid: 'Q766', iso3: 'JAM', num: '388', name: 'Jamaica', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'KN', qid: 'Q763', iso3: 'KNA', num: '659', name: 'Saint Kitts and Nevis', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'LC', qid: 'Q760', iso3: 'LCA', num: '662', name: 'Saint Lucia', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'VC', qid: 'Q757', iso3: 'VCT', num: '670', name: 'Saint Vincent and the Grenadines', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'TT', qid: 'Q754', iso3: 'TTO', num: '780', name: 'Trinidad and Tobago', continent: 'NA', m49: '029', languages: ['en', 'mul'] },
+  { iso2: 'AR', qid: 'Q414', iso3: 'ARG', num: '032', name: 'Argentina', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'BO', qid: 'Q750', iso3: 'BOL', num: '068', name: 'Bolivia', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'BR', qid: 'Q155', iso3: 'BRA', num: '076', name: 'Brazil', continent: 'SA', m49: '005', languages: ['en', 'pt', 'mul'] },
+  { iso2: 'CL', qid: 'Q298', iso3: 'CHL', num: '152', name: 'Chile', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'CO', qid: 'Q739', iso3: 'COL', num: '170', name: 'Colombia', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'EC', qid: 'Q736', iso3: 'ECU', num: '218', name: 'Ecuador', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'GY', qid: 'Q734', iso3: 'GUY', num: '328', name: 'Guyana', continent: 'SA', m49: '005', languages: ['en', 'mul'] },
+  { iso2: 'PY', qid: 'Q733', iso3: 'PRY', num: '600', name: 'Paraguay', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'PE', qid: 'Q419', iso3: 'PER', num: '604', name: 'Peru', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'SR', qid: 'Q730', iso3: 'SUR', num: '740', name: 'Suriname', continent: 'SA', m49: '005', languages: ['en', 'nl', 'mul'] },
+  { iso2: 'UY', qid: 'Q77', iso3: 'URY', num: '858', name: 'Uruguay', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'VE', qid: 'Q717', iso3: 'VEN', num: '862', name: 'Venezuela', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
   { iso2: 'CY', qid: 'Q229', iso3: 'CYP', num: '196', name: 'Cyprus', continent: 'EU', m49: '145', languages: ['en', 'el', 'tr', 'mul'] },
 ];
 
 /** Countries that already have their own Wikidata source (kept as they are). */
-const OWN_SOURCE = new Set(['EG', 'NG']);
+const OWN_SOURCE = new Set(['EG', 'NG', 'US', 'CA', 'MX']);
 
 /** Extra institution types common in Europe and Africa (class ids checked against Wikidata). */
 const EXTRA_UNIVERSITY_CLASSES = ['Q1767829', 'Q3551775', 'Q62078547']; // comprehensive university, university in France, public research university
@@ -179,7 +216,8 @@ const UNIVERSITY_NAME =
 /** First-level subdivisions (P150) that have an ISO 3166-2 code; names already in the app win. */
 async function subdivisionsOf(ctx: SyncContext, c: CountryEntry): Promise<Record<string, [string, string]>> {
   const local = c.languages.filter((l) => l !== 'en' && l !== 'mul');
-  const rows = await sparql(`
+  const label = `SERVICE wikibase:label { bd:serviceParam wikibase:language "${['en', 'mul', ...local].join(',')}". ?s rdfs:label ?name . }`;
+  let rows = await sparql(`
 SELECT ?iso ?name WHERE {
   wd:${c.qid} wdt:P150 ?s .
   ?s wdt:P300 ?iso .
@@ -187,6 +225,17 @@ SELECT ?iso ?name WHERE {
   FILTER NOT EXISTS { ?s wdt:P576 [] }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "${['en', 'mul', ...local].join(',')}". ?s rdfs:label ?name . }
 }`);
+  // Some countries list units without ISO codes as their top level (Jamaica: counties,
+  // while the codes are on the parishes): then take any coded unit of the country.
+  if (rows.length < 2) {
+    rows = await sparql(`
+SELECT ?iso ?name WHERE {
+  ?s wdt:P300 ?iso ; wdt:P17 wd:${c.qid} .
+  FILTER(STRSTARTS(?iso, "${c.iso2}-"))
+  FILTER NOT EXISTS { ?s wdt:P576 [] }
+  ${label}
+}`);
+  }
   const { data: existing, error } = await ctx.db.schema('core').from('subdivisions').select('code, name, type').eq('country_iso2', c.iso2);
   if (error) throw new Error(`core.subdivisions: read failed: ${error.message}`);
   const out: Record<string, [string, string]> = {};
@@ -229,7 +278,7 @@ function configFor(c: CountryEntry, subdivisions: Record<string, [string, string
   };
 }
 
-function createRegionSource(key: string, continent: 'AF' | 'EU', label: string, description: string): SyncSource {
+function createRegionSource(key: string, continents: Continent[], label: string, description: string): SyncSource {
   return {
     key,
     writesInstitutions: true,
@@ -240,7 +289,7 @@ function createRegionSource(key: string, continent: 'AF' | 'EU', label: string, 
         .toUpperCase()
         .split(/[\s,]+/)
         .filter((x) => /^[A-Z]{2}$/.test(x));
-      const list = COUNTRIES.filter((c) => c.continent === continent && !OWN_SOURCE.has(c.iso2) && (!only.length || only.includes(c.iso2)));
+      const list = COUNTRIES.filter((c) => continents.includes(c.continent) && !OWN_SOURCE.has(c.iso2) && (!only.length || only.includes(c.iso2)));
       const done: string[] = [];
       const failed: string[] = [];
       const empty: string[] = [];
@@ -285,14 +334,21 @@ function createRegionSource(key: string, continent: 'AF' | 'EU', label: string, 
 
 export const europeWikidataSource = createRegionSource(
   'wd_europe',
-  'EU',
+  ['EU'],
   'Europe: colleges & universities, all countries (Wikidata)',
   'Universities, universities of applied sciences, grandes écoles, art and music academies and other higher education institutions in every European country, from Wikidata (CC0). About a minute per country (45 countries): run it from GitHub Actions.',
 );
 
 export const africaWikidataSource = createRegionSource(
   'wd_africa',
-  'AF',
+  ['AF'],
   'Africa: colleges & universities, all countries (Wikidata)',
   'Universities, polytechnics, colleges of education and other higher education institutions in every African country (Egypt and Nigeria have their own sources), from Wikidata (CC0). About a minute per country (52 countries): run it from GitHub Actions.',
+);
+
+export const americasWikidataSource = createRegionSource(
+  'wd_americas',
+  ['NA', 'SA'],
+  'Americas: colleges & universities, Central & South America and the Caribbean (Wikidata)',
+  'Universities and other higher education institutions in every country of Central America, the Caribbean and South America (the United States, Canada and Mexico keep their own sources), from Wikidata (CC0). About a minute per country (32 countries): run it from GitHub Actions.',
 );
