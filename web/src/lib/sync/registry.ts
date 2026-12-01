@@ -10,7 +10,13 @@ import {
   mexicoWikidataExtraSource,
   nigeriaWikidataSource,
 } from './sources/wikidata-higher-ed';
-import { africaWikidataSource, americasWikidataSource, europeWikidataSource } from './sources/wikidata-regions';
+import {
+  africaWikidataSource,
+  americasWikidataSource,
+  asiaWikidataSource,
+  europeWikidataSource,
+  oceaniaWikidataSource,
+} from './sources/wikidata-regions';
 import { standardizeRecordsSource, websiteCheckSource } from './sources/data-quality';
 import { localCsvSource } from './sources/local-csv';
 import { unescoUisSource } from './sources/unesco-uis';
@@ -39,6 +45,8 @@ export const SYNC_SOURCES: SyncSource[] = [
   europeWikidataSource, // every European country
   africaWikidataSource, // every other African country
   americasWikidataSource, // Central & South America, Caribbean
+  asiaWikidataSource, // every Asian country except India
+  oceaniaWikidataSource, // Australia, New Zealand, Pacific islands
   // Data quality jobs: run after the data sources.
   standardizeRecordsSource,
   websiteCheckSource,

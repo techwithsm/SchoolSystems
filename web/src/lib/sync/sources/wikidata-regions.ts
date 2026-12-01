@@ -9,7 +9,7 @@ import {
 } from './wikidata-higher-ed';
 
 /**
- * Colleges and universities of every country in Europe, Africa and the rest of the Americas, from
+ * Colleges and universities of every country in the world not covered by a dedicated source, from
  * Wikidata (CC0). One source per continent runs its countries one after the
  * other; a country that fails is reported and the run continues. States /
  * provinces (first-level ISO 3166-2) are read from Wikidata too.
@@ -18,7 +18,7 @@ import {
  * Countries that end up with institutions are switched on (is_active).
  */
 
-type Continent = 'AF' | 'EU' | 'NA' | 'SA';
+type Continent = 'AF' | 'EU' | 'NA' | 'SA' | 'AS' | 'OC';
 
 interface CountryEntry {
   iso2: string;
@@ -32,6 +32,14 @@ interface CountryEntry {
 }
 
 const REGION_NAMES: Record<string, string> = {
+  '030': 'Eastern Asia',
+  '034': 'Southern Asia',
+  '035': 'South-eastern Asia',
+  '143': 'Central Asia',
+  '053': 'Australia and New Zealand',
+  '054': 'Melanesia',
+  '057': 'Micronesia',
+  '061': 'Polynesia',
   '005': 'South America',
   '013': 'Central America',
   '029': 'Caribbean',
@@ -183,11 +191,72 @@ const COUNTRIES: CountryEntry[] = [
   { iso2: 'SR', qid: 'Q730', iso3: 'SUR', num: '740', name: 'Suriname', continent: 'SA', m49: '005', languages: ['en', 'nl', 'mul'] },
   { iso2: 'UY', qid: 'Q77', iso3: 'URY', num: '858', name: 'Uruguay', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
   { iso2: 'VE', qid: 'Q717', iso3: 'VEN', num: '862', name: 'Venezuela', continent: 'SA', m49: '005', languages: ['en', 'es', 'mul'] },
+  { iso2: 'CN', qid: 'Q148', iso3: 'CHN', num: '156', name: 'China', continent: 'AS', m49: '030', languages: ['en', 'zh', 'zh-hans', 'mul'] },
+  { iso2: 'JP', qid: 'Q17', iso3: 'JPN', num: '392', name: 'Japan', continent: 'AS', m49: '030', languages: ['en', 'ja', 'mul'] },
+  { iso2: 'KP', qid: 'Q423', iso3: 'PRK', num: '408', name: 'North Korea', continent: 'AS', m49: '030', languages: ['en', 'ko', 'mul'] },
+  { iso2: 'KR', qid: 'Q884', iso3: 'KOR', num: '410', name: 'South Korea', continent: 'AS', m49: '030', languages: ['en', 'ko', 'mul'] },
+  { iso2: 'MN', qid: 'Q711', iso3: 'MNG', num: '496', name: 'Mongolia', continent: 'AS', m49: '030', languages: ['en', 'mn', 'mul'] },
+  { iso2: 'TW', qid: 'Q865', iso3: 'TWN', num: '158', name: 'Taiwan', continent: 'AS', m49: '030', languages: ['en', 'zh-hant', 'zh', 'mul'] },
+  { iso2: 'AF', qid: 'Q889', iso3: 'AFG', num: '004', name: 'Afghanistan', continent: 'AS', m49: '034', languages: ['en', 'fa', 'ps', 'mul'] },
+  { iso2: 'BD', qid: 'Q902', iso3: 'BGD', num: '050', name: 'Bangladesh', continent: 'AS', m49: '034', languages: ['en', 'bn', 'mul'] },
+  { iso2: 'BT', qid: 'Q917', iso3: 'BTN', num: '064', name: 'Bhutan', continent: 'AS', m49: '034', languages: ['en', 'dz', 'mul'] },
+  { iso2: 'IR', qid: 'Q794', iso3: 'IRN', num: '364', name: 'Iran', continent: 'AS', m49: '034', languages: ['en', 'fa', 'mul'] },
+  { iso2: 'MV', qid: 'Q826', iso3: 'MDV', num: '462', name: 'Maldives', continent: 'AS', m49: '034', languages: ['en', 'dv', 'mul'] },
+  { iso2: 'NP', qid: 'Q837', iso3: 'NPL', num: '524', name: 'Nepal', continent: 'AS', m49: '034', languages: ['en', 'ne', 'mul'] },
+  { iso2: 'PK', qid: 'Q843', iso3: 'PAK', num: '586', name: 'Pakistan', continent: 'AS', m49: '034', languages: ['en', 'ur', 'mul'] },
+  { iso2: 'LK', qid: 'Q854', iso3: 'LKA', num: '144', name: 'Sri Lanka', continent: 'AS', m49: '034', languages: ['en', 'si', 'ta', 'mul'] },
+  { iso2: 'BN', qid: 'Q921', iso3: 'BRN', num: '096', name: 'Brunei', continent: 'AS', m49: '035', languages: ['en', 'ms', 'mul'] },
+  { iso2: 'KH', qid: 'Q424', iso3: 'KHM', num: '116', name: 'Cambodia', continent: 'AS', m49: '035', languages: ['en', 'km', 'mul'] },
+  { iso2: 'ID', qid: 'Q252', iso3: 'IDN', num: '360', name: 'Indonesia', continent: 'AS', m49: '035', languages: ['en', 'id', 'mul'] },
+  { iso2: 'LA', qid: 'Q819', iso3: 'LAO', num: '418', name: 'Laos', continent: 'AS', m49: '035', languages: ['en', 'lo', 'mul'] },
+  { iso2: 'MY', qid: 'Q833', iso3: 'MYS', num: '458', name: 'Malaysia', continent: 'AS', m49: '035', languages: ['en', 'ms', 'mul'] },
+  { iso2: 'MM', qid: 'Q836', iso3: 'MMR', num: '104', name: 'Myanmar', continent: 'AS', m49: '035', languages: ['en', 'my', 'mul'] },
+  { iso2: 'PH', qid: 'Q928', iso3: 'PHL', num: '608', name: 'Philippines', continent: 'AS', m49: '035', languages: ['en', 'tl', 'mul'] },
+  { iso2: 'SG', qid: 'Q334', iso3: 'SGP', num: '702', name: 'Singapore', continent: 'AS', m49: '035', languages: ['en', 'zh', 'ms', 'mul'] },
+  { iso2: 'TH', qid: 'Q869', iso3: 'THA', num: '764', name: 'Thailand', continent: 'AS', m49: '035', languages: ['en', 'th', 'mul'] },
+  { iso2: 'TL', qid: 'Q574', iso3: 'TLS', num: '626', name: 'Timor-Leste', continent: 'AS', m49: '035', languages: ['en', 'pt', 'mul'] },
+  { iso2: 'VN', qid: 'Q881', iso3: 'VNM', num: '704', name: 'Vietnam', continent: 'AS', m49: '035', languages: ['en', 'vi', 'mul'] },
+  { iso2: 'KZ', qid: 'Q232', iso3: 'KAZ', num: '398', name: 'Kazakhstan', continent: 'AS', m49: '143', languages: ['en', 'kk', 'ru', 'mul'] },
+  { iso2: 'KG', qid: 'Q813', iso3: 'KGZ', num: '417', name: 'Kyrgyzstan', continent: 'AS', m49: '143', languages: ['en', 'ky', 'ru', 'mul'] },
+  { iso2: 'TJ', qid: 'Q863', iso3: 'TJK', num: '762', name: 'Tajikistan', continent: 'AS', m49: '143', languages: ['en', 'tg', 'ru', 'mul'] },
+  { iso2: 'TM', qid: 'Q874', iso3: 'TKM', num: '795', name: 'Turkmenistan', continent: 'AS', m49: '143', languages: ['en', 'tk', 'ru', 'mul'] },
+  { iso2: 'UZ', qid: 'Q265', iso3: 'UZB', num: '860', name: 'Uzbekistan', continent: 'AS', m49: '143', languages: ['en', 'uz', 'ru', 'mul'] },
+  { iso2: 'AM', qid: 'Q399', iso3: 'ARM', num: '051', name: 'Armenia', continent: 'AS', m49: '145', languages: ['en', 'hy', 'mul'] },
+  { iso2: 'AZ', qid: 'Q227', iso3: 'AZE', num: '031', name: 'Azerbaijan', continent: 'AS', m49: '145', languages: ['en', 'az', 'mul'] },
+  { iso2: 'BH', qid: 'Q398', iso3: 'BHR', num: '048', name: 'Bahrain', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'GE', qid: 'Q230', iso3: 'GEO', num: '268', name: 'Georgia', continent: 'AS', m49: '145', languages: ['en', 'ka', 'mul'] },
+  { iso2: 'IQ', qid: 'Q796', iso3: 'IRQ', num: '368', name: 'Iraq', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'IL', qid: 'Q801', iso3: 'ISR', num: '376', name: 'Israel', continent: 'AS', m49: '145', languages: ['en', 'he', 'mul'] },
+  { iso2: 'JO', qid: 'Q810', iso3: 'JOR', num: '400', name: 'Jordan', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'KW', qid: 'Q817', iso3: 'KWT', num: '414', name: 'Kuwait', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'LB', qid: 'Q822', iso3: 'LBN', num: '422', name: 'Lebanon', continent: 'AS', m49: '145', languages: ['en', 'ar', 'fr', 'mul'] },
+  { iso2: 'OM', qid: 'Q842', iso3: 'OMN', num: '512', name: 'Oman', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'PS', qid: 'Q219060', iso3: 'PSE', num: '275', name: 'Palestine', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'QA', qid: 'Q846', iso3: 'QAT', num: '634', name: 'Qatar', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'SA', qid: 'Q851', iso3: 'SAU', num: '682', name: 'Saudi Arabia', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'SY', qid: 'Q858', iso3: 'SYR', num: '760', name: 'Syria', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'TR', qid: 'Q43', iso3: 'TUR', num: '792', name: 'Turkey', continent: 'AS', m49: '145', languages: ['en', 'tr', 'mul'] },
+  { iso2: 'AE', qid: 'Q878', iso3: 'ARE', num: '784', name: 'United Arab Emirates', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'YE', qid: 'Q805', iso3: 'YEM', num: '887', name: 'Yemen', continent: 'AS', m49: '145', languages: ['en', 'ar', 'mul'] },
+  { iso2: 'AU', qid: 'Q408', iso3: 'AUS', num: '036', name: 'Australia', continent: 'OC', m49: '053', languages: ['en', 'mul'] },
+  { iso2: 'NZ', qid: 'Q664', iso3: 'NZL', num: '554', name: 'New Zealand', continent: 'OC', m49: '053', languages: ['en', 'mi', 'mul'] },
+  { iso2: 'FJ', qid: 'Q712', iso3: 'FJI', num: '242', name: 'Fiji', continent: 'OC', m49: '054', languages: ['en', 'mul'] },
+  { iso2: 'PG', qid: 'Q691', iso3: 'PNG', num: '598', name: 'Papua New Guinea', continent: 'OC', m49: '054', languages: ['en', 'mul'] },
+  { iso2: 'SB', qid: 'Q685', iso3: 'SLB', num: '090', name: 'Solomon Islands', continent: 'OC', m49: '054', languages: ['en', 'mul'] },
+  { iso2: 'VU', qid: 'Q686', iso3: 'VUT', num: '548', name: 'Vanuatu', continent: 'OC', m49: '054', languages: ['en', 'fr', 'mul'] },
+  { iso2: 'FM', qid: 'Q702', iso3: 'FSM', num: '583', name: 'Micronesia', continent: 'OC', m49: '057', languages: ['en', 'mul'] },
+  { iso2: 'KI', qid: 'Q710', iso3: 'KIR', num: '296', name: 'Kiribati', continent: 'OC', m49: '057', languages: ['en', 'mul'] },
+  { iso2: 'MH', qid: 'Q709', iso3: 'MHL', num: '584', name: 'Marshall Islands', continent: 'OC', m49: '057', languages: ['en', 'mul'] },
+  { iso2: 'NR', qid: 'Q697', iso3: 'NRU', num: '520', name: 'Nauru', continent: 'OC', m49: '057', languages: ['en', 'mul'] },
+  { iso2: 'PW', qid: 'Q695', iso3: 'PLW', num: '585', name: 'Palau', continent: 'OC', m49: '057', languages: ['en', 'mul'] },
+  { iso2: 'WS', qid: 'Q683', iso3: 'WSM', num: '882', name: 'Samoa', continent: 'OC', m49: '061', languages: ['en', 'sm', 'mul'] },
+  { iso2: 'TO', qid: 'Q678', iso3: 'TON', num: '776', name: 'Tonga', continent: 'OC', m49: '061', languages: ['en', 'to', 'mul'] },
+  { iso2: 'TV', qid: 'Q672', iso3: 'TUV', num: '798', name: 'Tuvalu', continent: 'OC', m49: '061', languages: ['en', 'mul'] },
   { iso2: 'CY', qid: 'Q229', iso3: 'CYP', num: '196', name: 'Cyprus', continent: 'EU', m49: '145', languages: ['en', 'el', 'tr', 'mul'] },
 ];
 
 /** Countries that already have their own Wikidata source (kept as they are). */
-const OWN_SOURCE = new Set(['EG', 'NG', 'US', 'CA', 'MX']);
+const OWN_SOURCE = new Set(['EG', 'NG', 'US', 'CA', 'MX', 'IN']);
 
 /** Extra institution types common in Europe and Africa (class ids checked against Wikidata). */
 const EXTRA_UNIVERSITY_CLASSES = ['Q1767829', 'Q3551775', 'Q62078547']; // comprehensive university, university in France, public research university
@@ -211,7 +280,7 @@ const EXTRA_COLLEGE_CLASSES = [
 
 /** "University" in the main languages of both continents: such college-class items count as universities. */
 const UNIVERSITY_NAME =
-  /(university|universit[éeàaäy]|universität|universidad|universidade|università|universiteit|universitet|uniwersytet|univerzit|egyetem|yliopisto|háskóli|πανεπιστήμιο|университет|університет|universitatea|universiteti|sveučilište|univerza|جامعة)/i;
+  /(university|universit[éeàaäy]|universität|universidad|universidade|università|universiteit|universitet|uniwersytet|univerzit|egyetem|yliopisto|háskóli|πανεπιστήμιο|университет|університет|universitatea|universiteti|sveučilište|univerza|جامعة|universitas|universiti|üniversitesi|大学|대학교|دانشگاه|אוניברסיטת|มหาวิทยาลัย|đại học|विश्वविद्यालय)/i;
 
 /** First-level subdivisions (P150) that have an ISO 3166-2 code; names already in the app win. */
 async function subdivisionsOf(ctx: SyncContext, c: CountryEntry): Promise<Record<string, [string, string]>> {
@@ -351,4 +420,18 @@ export const americasWikidataSource = createRegionSource(
   ['NA', 'SA'],
   'Americas: colleges & universities, Central & South America and the Caribbean (Wikidata)',
   'Universities and other higher education institutions in every country of Central America, the Caribbean and South America (the United States, Canada and Mexico keep their own sources), from Wikidata (CC0). About a minute per country (32 countries): run it from GitHub Actions.',
+);
+
+export const asiaWikidataSource = createRegionSource(
+  'wd_asia',
+  ['AS'],
+  'Asia: colleges & universities, all countries (Wikidata)',
+  'Universities and other higher education institutions in every Asian country (India keeps its official AISHE source), including the Middle East and Central Asia, from Wikidata (CC0). About a minute per country (48 countries; China, Japan and Indonesia take longer): run it from GitHub Actions.',
+);
+
+export const oceaniaWikidataSource = createRegionSource(
+  'wd_oceania',
+  ['OC'],
+  'Oceania: colleges & universities, all countries (Wikidata)',
+  'Universities and other higher education institutions in Australia, New Zealand and the Pacific island countries, from Wikidata (CC0). About 10 minutes (13 countries).',
 );
